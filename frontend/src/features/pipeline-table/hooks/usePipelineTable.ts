@@ -17,6 +17,7 @@ import { messagingApi } from '../../../api/messaging';
 import { whatsappApi } from '../../../api/whatsapp';
 import {
   TimeframeOption,
+  StageCountMap,
   PipelineTableStatsData,
   ExtraFieldColumn,
   DealFormData,
@@ -31,6 +32,9 @@ export function usePipelineTable() {
   const [selectedStageId, setSelectedStageId] = useState<string>('all');
   const [instanceFilter, setInstanceFilter] = useState<string>('all');
   const [timeframe, setTimeframe] = useState<TimeframeOption>('all');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+  const [stageCounts, setStageCounts] = useState<StageCountMap>({});
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -118,12 +122,15 @@ export function usePipelineTable() {
       stageId: string,
       searchTerm: string,
       tf: TimeframeOption,
+      startD?: string,
+      endD?: string,
       instId?: string
     ) => {
       if (!pipelineId) {
         setDeals([]);
         setTotalCount(0);
         setTotalPages(1);
+        setStageCounts({});
         return;
       }
       setLoadingDeals(true);
@@ -136,6 +143,8 @@ export function usePipelineTable() {
           stage: stageId,
           search: searchTerm,
           timeframe: tf,
+          startDate: startD,
+          endDate: endD,
           instance: targetInstance,
         });
 
@@ -148,6 +157,9 @@ export function usePipelineTable() {
           totalValue: res.total_value ?? 0,
           confirmedCount: res.confirmed_count ?? 0,
         });
+        if (res.stage_counts) {
+          setStageCounts(res.stage_counts);
+        }
       } catch {
         toast.error('Failed to load deals for this pipeline');
       } finally {
@@ -160,9 +172,19 @@ export function usePipelineTable() {
   // Trigger fetch when any filter or pagination parameter changes
   useEffect(() => {
     if (selectedPipelineId) {
-      fetchDeals(selectedPipelineId, page, pageSize, selectedStageId, debouncedSearch, timeframe, instanceFilter);
+      fetchDeals(
+        selectedPipelineId,
+        page,
+        pageSize,
+        selectedStageId,
+        debouncedSearch,
+        timeframe,
+        startDate,
+        endDate,
+        instanceFilter
+      );
     }
-  }, [selectedPipelineId, page, pageSize, selectedStageId, debouncedSearch, timeframe, instanceFilter, fetchDeals]);
+  }, [selectedPipelineId, page, pageSize, selectedStageId, debouncedSearch, timeframe, startDate, endDate, instanceFilter, fetchDeals]);
 
   // Reset to page 1 when primary filters change
   const handlePipelineChange = (id: string) => {
@@ -182,6 +204,15 @@ export function usePipelineTable() {
 
   const handleTimeframeChange = (tf: TimeframeOption) => {
     setTimeframe(tf);
+    setStartDate('');
+    setEndDate('');
+    setPage(1);
+  };
+
+  const handleDateFilterChange = (newTf: TimeframeOption, newStart = '', newEnd = '') => {
+    setTimeframe(newTf);
+    setStartDate(newStart);
+    setEndDate(newEnd);
     setPage(1);
   };
 
@@ -485,6 +516,10 @@ export function usePipelineTable() {
     setInstanceFilter: handleInstanceChange,
     timeframe,
     setTimeframe: handleTimeframeChange,
+    startDate,
+    endDate,
+    onDateFilterChange: handleDateFilterChange,
+    stageCounts,
     search,
     setSearch,
 

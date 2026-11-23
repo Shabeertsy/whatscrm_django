@@ -1,4 +1,6 @@
 export * from './PipelineTableStats';
+export * from './PipelineStageCards';
+export * from './PipelineDateFilter';
 export * from './PipelineTableFilters';
 export * from './PipelineTableRow';
 export * from './PipelineTableView';

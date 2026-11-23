@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, X, Plus, Smartphone, ChevronDown } from 'lucide-react';
 import { Pipeline, PipelineStage } from '../../pipeline/api';
 import { TimeframeOption } from '../types';
+import { PipelineDateFilter } from './PipelineDateFilter';
 
 interface PipelineTableFiltersProps {
   search: string;
@@ -16,7 +17,9 @@ interface PipelineTableFiltersProps {
   selectedInstanceId?: string;
   onInstanceChange?: (instanceId: string) => void;
   timeframe: TimeframeOption;
-  onTimeframeChange: (tf: TimeframeOption) => void;
+  startDate?: string;
+  endDate?: string;
+  onDateFilterChange: (timeframe: TimeframeOption, startDate?: string, endDate?: string) => void;
   onAddDeal: () => void;
 }
 
@@ -33,7 +36,9 @@ export function PipelineTableFilters({
   selectedInstanceId = 'all',
   onInstanceChange,
   timeframe,
-  onTimeframeChange,
+  startDate = '',
+  endDate = '',
+  onDateFilterChange,
   onAddDeal,
 }: PipelineTableFiltersProps) {
   return (
@@ -118,17 +123,13 @@ export function PipelineTableFilters({
           </div>
         )}
 
-        {/* Timeframe */}
-        <select
-          value={timeframe}
-          onChange={e => onTimeframeChange(e.target.value as TimeframeOption)}
-          className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/50 rounded-md text-[13px] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-[#007e3a] transition-colors cursor-pointer"
-        >
-          <option value="all">All Time</option>
-          <option value="daily">Today</option>
-          <option value="weekly">This Week</option>
-          <option value="monthly">This Month</option>
-        </select>
+        {/* Date-Wise Filter (Replaces old timeline dropdown) */}
+        <PipelineDateFilter
+          timeframe={timeframe}
+          startDate={startDate}
+          endDate={endDate}
+          onDateFilterChange={onDateFilterChange}
+        />
 
         {/* Add Deal Action */}
         <button

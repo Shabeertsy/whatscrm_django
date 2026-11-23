@@ -160,6 +160,7 @@ export interface PaginatedDealsResult {
   results: Deal[];
   total_value?: number;
   confirmed_count?: number;
+  stage_counts?: Record<string, { count: number; value: number }>;
 }
 
 export const getDeals = async (pipelineId: string, timeframe?: string, instance?: string): Promise<Deal[]> => {
@@ -181,6 +182,8 @@ export const getPaginatedDeals = async (params: {
   stage?: string;
   search?: string;
   timeframe?: string;
+  startDate?: string;
+  endDate?: string;
   instance?: string;
 }): Promise<PaginatedDealsResult> => {
   const queryParams: Record<string, any> = {
@@ -192,6 +195,8 @@ export const getPaginatedDeals = async (params: {
   if (params.stage && params.stage !== 'all') queryParams.stage = params.stage;
   if (params.search && params.search.trim()) queryParams.search = params.search.trim();
   if (params.timeframe && params.timeframe !== 'all') queryParams.timeframe = params.timeframe;
+  if (params.startDate) queryParams.start_date = params.startDate;
+  if (params.endDate) queryParams.end_date = params.endDate;
   if (params.instance && params.instance !== 'all') queryParams.instance = params.instance;
 
   const res = await apiClient.get('/contacts/pipeline/deals/', { params: queryParams });

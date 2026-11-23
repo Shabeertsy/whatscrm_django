@@ -3,6 +3,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import { usePipelineTable } from './hooks/usePipelineTable';
 import {
   PipelineTableStats,
+  PipelineStageCards,
   PipelineTableFilters,
   PipelineTableView,
   DealNoteModal,
@@ -41,7 +42,10 @@ export function PipelineTable() {
     instanceFilter,
     setInstanceFilter,
     timeframe,
-    setTimeframe,
+    startDate,
+    endDate,
+    onDateFilterChange,
+    stageCounts,
     search,
     setSearch,
 
@@ -77,6 +81,16 @@ export function PipelineTable() {
       {/* KPI Stats Overview */}
       <PipelineTableStats stats={stats} loading={loading} />
 
+      {/* Stage Cards: Max 6 in a row */}
+      <PipelineStageCards
+        stages={stages}
+        stageCounts={stageCounts}
+        selectedStageId={selectedStageId}
+        onStageSelect={setSelectedStageId}
+        totalDeals={stats.totalDeals}
+        loading={loading}
+      />
+
       {/* Table Toolbar & Filters */}
       <PipelineTableFilters
         search={search}
@@ -91,7 +105,9 @@ export function PipelineTable() {
         selectedInstanceId={instanceFilter}
         onInstanceChange={setInstanceFilter}
         timeframe={timeframe}
-        onTimeframeChange={setTimeframe}
+        startDate={startDate}
+        endDate={endDate}
+        onDateFilterChange={onDateFilterChange}
         onAddDeal={() => {
           setActiveDeal(null);
           setIsAddingDeal(true);

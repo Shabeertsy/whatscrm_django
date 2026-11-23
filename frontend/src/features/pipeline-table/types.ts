@@ -1,12 +1,16 @@
 import { Deal, Pipeline, PipelineStage, PipelineField } from '../pipeline/api';
 
-export type TimeframeOption = 'all' | 'daily' | 'weekly' | 'monthly';
+export type TimeframeOption = 'all' | 'daily' | 'today' | 'yesterday' | 'weekly' | 'monthly' | 'custom';
+
+export type StageCountMap = Record<string, { count: number; value: number }>;
 
 export interface PipelineTableFiltersState {
   search: string;
   pipelineId: string;
   stageId: string;
   timeframe: TimeframeOption;
+  startDate?: string;
+  endDate?: string;
 }
 
 export interface PipelineTableStatsData {

@@ -41,7 +41,7 @@ from .serializers import (
 )
 
 
-from django.db.models import Q, Sum
+from django.db.models import Q, Sum, Count
 from django.db import transaction
 from django.utils import timezone
 from datetime import timedelta
@@ -658,10 +658,6 @@ class PipelineDealListCreateView(APIView):
                 request.user
             )
 
-        # Stage filter
-        if stage_id_param and stage_id_param != 'all':
-            deals = deals.filter(stage_id=stage_id_param)
-
         # Instance filter
         if instance_id_param and instance_id_param != 'all':
             deals = deals.filter(
@@ -686,17 +682,50 @@ class PipelineDealListCreateView(APIView):
                 Q(note__icontains=search_param)
             ).distinct()
 
-        # Timeframe filter
-        if timeframe_param and timeframe_param != 'all':
+        # Date range filter (start_date / end_date)
+        start_date = request.query_params.get('start_date') or request.query_params.get('date_from')
+        end_date = request.query_params.get('end_date') or request.query_params.get('date_to')
+        if start_date:
+            try:
+                deals = deals.filter(created_at__date__gte=start_date)
+            except Exception:
+                pass
+        if end_date:
+            try:
+                deals = deals.filter(created_at__date__lte=end_date)
+            except Exception:
+                pass
+
+        # Timeframe filter 
+        if not start_date and not end_date and timeframe_param and timeframe_param != 'all':
             now = timezone.now()
-            if timeframe_param == 'daily':
-                deals = deals.filter(created_at__gte=now - timedelta(days=1))
-            elif timeframe_param == 'weekly':
-                deals = deals.filter(created_at__gte=now - timedelta(days=7))
-            elif timeframe_param == 'monthly':
-                deals = deals.filter(created_at__gte=now - timedelta(days=30))
+            today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            if timeframe_param in ('daily', 'today'):
+                deals = deals.filter(created_at__gte=today_start)
+            elif timeframe_param == 'yesterday':
+                yesterday_start = today_start - timedelta(days=1)
+                deals = deals.filter(created_at__gte=yesterday_start, created_at__lt=today_start)
+            elif timeframe_param in ('weekly', 'this_week'):
+                deals = deals.filter(created_at__gte=today_start - timedelta(days=7))
+            elif timeframe_param in ('monthly', 'this_month'):
+                deals = deals.filter(created_at__gte=today_start - timedelta(days=30))
 
         deals = scope_deals_qs(deals, request.user)
+
+        # Stage counts before filtering by a single stage
+        stage_counts_qs = deals.values('stage_id').annotate(count=Count('id'), total_val=Sum('value'))
+        stage_counts = {
+            str(item['stage_id']): {
+                'count': item['count'],
+                'value': float(item['total_val'] or 0)
+            }
+            for item in stage_counts_qs if item['stage_id']
+        }
+
+        # Stage filter
+        if stage_id_param and stage_id_param != 'all':
+            deals = deals.filter(stage_id=stage_id_param)
+
         deals = deals.order_by('-created_at')
 
         if is_paginated:
@@ -710,6 +739,7 @@ class PipelineDealListCreateView(APIView):
             response = paginator.get_paginated_response(data)
             response.data['total_value'] = total_value
             response.data['confirmed_count'] = confirmed_count
+            response.data['stage_counts'] = stage_counts
             response.data['current_page'] = paginator.page.number
             response.data['total_pages'] = paginator.page.paginator.num_pages
             response.data['page_size'] = paginator.get_page_size(request) or 10
