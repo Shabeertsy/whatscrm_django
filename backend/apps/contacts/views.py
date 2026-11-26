@@ -1180,6 +1180,14 @@ class ConfirmedBookingDetailView(APIView):
 
         if booking.deal_id and deal_updates:
             PipelineDeal.objects.filter(pk=booking.deal_id).update(**deal_updates)
+            if 'extra_data' in deal_updates:
+                try:
+                    from apps.notifications.services import sync_deal_reminders
+                    deal_obj = PipelineDeal.objects.filter(pk=booking.deal_id).first()
+                    if deal_obj:
+                        sync_deal_reminders(deal_obj)
+                except Exception:
+                    pass
 
         owner = get_tenant_owner(request.user)
         increment_pipeline_cache_version(owner.id)

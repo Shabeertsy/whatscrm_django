@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Bell } from 'lucide-react';
 import PageHeader from '../../components/shared/PageHeader';
 import { usePipelineTable } from './hooks/usePipelineTable';
 import {
@@ -9,7 +11,8 @@ import {
   DealNoteModal,
 } from './components';
 import { AddDealModal } from '../pipeline/components/AddDealModal';
-import { Deal } from '../pipeline/api';
+import { DateReminderRulesModal } from '../pipeline/components/DateReminderRulesModal';
+import { Deal, getDeal } from '../pipeline/api';
 
 export function PipelineTable() {
   const {
@@ -69,6 +72,32 @@ export function PipelineTable() {
   // Selected deal for View/Edit popup modal (exact same modal as pipeline page)
   const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
   const [isAddingDeal, setIsAddingDeal] = useState(false);
+  const [showDateRemindersModal, setShowDateRemindersModal] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Support deep-linking from Bell notifications: /pipeline-table?deal=<id>
+  useEffect(() => {
+    const dealId = searchParams.get('deal');
+    if (!dealId) return;
+
+    const existing = deals.find((d) => String(d.id) === String(dealId));
+    if (existing) {
+      setActiveDeal(existing);
+      searchParams.delete('deal');
+      setSearchParams(searchParams, { replace: true });
+      return;
+    }
+
+    getDeal(dealId)
+      .then((deal) => {
+        if (deal) setActiveDeal(deal);
+      })
+      .catch((err) => console.error('Failed loading linked deal:', err))
+      .finally(() => {
+        searchParams.delete('deal');
+        setSearchParams(searchParams, { replace: true });
+      });
+  }, [searchParams, setSearchParams, deals]);
 
   return (
     <div className="space-y-5">
@@ -76,7 +105,19 @@ export function PipelineTable() {
       <PageHeader
         title="Pipeline Deals Table"
         description="Comprehensive table view of all deals, stages, contacts, and custom attributes."
-      />
+      >
+        {activePipeline && (
+          <button
+            type="button"
+            onClick={() => setShowDateRemindersModal(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-[#007e3a] bg-white dark:bg-slate-800 hover:bg-[#007e3a]/5 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-xs cursor-pointer"
+            title="Configure date custom-field notifications"
+          >
+            <Bell className="h-3.5 w-3.5 text-[#007e3a]" />
+            <span>Date Reminders</span>
+          </button>
+        )}
+      </PageHeader>
 
       {/* KPI Stats Overview */}
       <PipelineTableStats stats={stats} loading={loading} />
@@ -180,6 +221,14 @@ export function PipelineTable() {
         onClose={handleCloseNoteModal}
         onSave={handleSaveNoteModal}
       />
+
+      {showDateRemindersModal && activePipeline && (
+        <DateReminderRulesModal
+          pipeline={activePipeline}
+          stages={stages}
+          onClose={() => setShowDateRemindersModal(false)}
+        />
+      )}
     </div>
   );
 }

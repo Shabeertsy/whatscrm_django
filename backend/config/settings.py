@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework_simplejwt.token_blacklist",
     "storages",
+    "django_celery_beat",
     
     # Local apps
     "apps.accounts",
@@ -65,6 +66,7 @@ INSTALLED_APPS = [
     "apps.ai",
     "apps.flows",
     "apps.evolution",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -311,17 +313,8 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_ENABLED = os.getenv("CELERY_ENABLED", "True").lower() in ("true", "1", "t")
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 
-
-# Celery Beat — Periodic Tasks
-from celery.schedules import crontab  # noqa: E402
-CELERY_BEAT_SCHEDULE = {
-    # Scan for due campaigns every 5 minutes and dispatch Celery runs.
-    "dispatch-due-campaigns": {
-        "task": "campaigns.dispatch_due_campaigns",
-        "schedule": crontab(minute="*/5"),
-    },
-}
 
 # WhatsApp Flows — RSA Key for Meta data-exchange decryption
 # Generate: openssl genrsa -out flow_private_key.pem 2048

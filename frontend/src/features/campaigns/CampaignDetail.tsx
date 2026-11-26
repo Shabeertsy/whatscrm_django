@@ -6,6 +6,7 @@ import PageHeader from "../../components/shared/PageHeader";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog";
 import toast from "react-hot-toast";
 
+
 export function CampaignDetail() {
   const { id } = useParams<{ id: string }>();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -30,9 +31,9 @@ export function CampaignDetail() {
         fetchCampaign(campaignId),
         fetchCampaignDeliveries(campaignId, page)
       ]);
-      
+
       setCampaign(campData);
-      
+
       if (Array.isArray(delivData)) {
         setDeliveries(delivData);
         setPagination({
@@ -70,7 +71,7 @@ export function CampaignDetail() {
 
   const performClearLogs = async () => {
     if (!id) return;
-    
+
     setIsClearing(true);
     try {
       await clearCampaignDeliveries(id);
@@ -223,7 +224,7 @@ export function CampaignDetail() {
             </tbody>
           </table>
         </div>
-        
+
         {/* Pagination Controls */}
         <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <span className="text-sm font-normal text-slate-500">
@@ -247,7 +248,7 @@ export function CampaignDetail() {
           </div>
         </div>
       </div>
-      
+
       <ConfirmDialog
         isOpen={isConfirmClearOpen}
         title="Clear Delivery Logs"

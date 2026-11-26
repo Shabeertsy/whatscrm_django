@@ -3,6 +3,7 @@ import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import BottomBar from "./BottomBar";
 import { useTeamStore } from "../../store/teamStore";
+import { useAppSocket } from "../../hooks/useAppSocket";
 
 
 interface DashboardLayoutProps {
@@ -12,6 +13,9 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [teamState] = useTeamStore();
   const theme = teamState.theme;
+
+  // Keep a single authenticated WebSocket alive across all pages (Inbox + Notifications)
+  useAppSocket();
 
   useEffect(() => {
     if (theme === "dark") {

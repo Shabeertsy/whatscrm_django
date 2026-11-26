@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Bell, Search, Settings, LogOut, User, Bot, X, Sun, Moon } from "lucide-react";
+import { Search, Settings, LogOut, User, Bot, X, Sun, Moon } from "lucide-react";
 import { useTeamStore, toggleTheme } from "../../store/teamStore";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore, logoutUser } from "../../store/authStore";
 import { getUserPermissions } from "../../utils/permissions";
 import { ActiveFlowsDropdown } from "./ActiveFlowsDropdown";
+import { NotificationsDropdown } from "./NotificationsDropdown";
 import { DataChatPanel } from "../../features/ai/components/DataChatPanel";
 
 
@@ -104,10 +105,7 @@ export function Topbar() {
         </button>
 
         {/* Notifications */}
-        <button className="relative p-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-full transition">
-          <Bell className="h-5 w-5" />
-          <span className="absolute top-1 right-1 h-2.5 w-2.5 bg-[#007e3a] rounded-full ring-2 ring-white dark:ring-slate-900" />
-        </button>
+        <NotificationsDropdown />
 
         {/* Profile menu */}
         <div className="relative" ref={dropdownRef}>

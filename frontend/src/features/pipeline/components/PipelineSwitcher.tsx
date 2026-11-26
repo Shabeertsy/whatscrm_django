@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronDown, Zap, Plus, Settings, Check, Tag } from "lucide-react";
+import { ChevronDown, Zap, Plus, Settings, Check, Tag, Bell } from "lucide-react";
 import { Pipeline } from "../api";
 
 
@@ -76,9 +76,10 @@ interface InfoBarProps {
   onToggleAutoCreate: () => void;
   onActivate: (id: string) => void;
   onManageFields?: () => void;
+  onManageReminders?: () => void;
 }
 
-export function PipelineInfoBar({ activePipeline, onToggleAutoCreate, onActivate, onManageFields }: InfoBarProps) {
+export function PipelineInfoBar({ activePipeline, onToggleAutoCreate, onActivate, onManageFields, onManageReminders }: InfoBarProps) {
   return (
     <div className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl px-3.5 py-1.5">
       <div className="flex items-center gap-3">
@@ -105,6 +106,16 @@ export function PipelineInfoBar({ activePipeline, onToggleAutoCreate, onActivate
           >
             <Tag className="h-3.5 w-3.5 text-[#007e3a]" />
             <span>Custom Fields ({activePipeline.extra_fields?.length || 0})</span>
+          </button>
+        )}
+        {onManageReminders && (
+          <button
+            onClick={onManageReminders}
+            className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#007e3a] bg-slate-50 dark:bg-slate-800 hover:bg-[#007e3a]/10 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+            title="Configure date field notifications for this pipeline"
+          >
+            <Bell className="h-3.5 w-3.5 text-[#007e3a]" />
+            <span>Date Reminders</span>
           </button>
         )}
         <div className="flex items-center gap-2">

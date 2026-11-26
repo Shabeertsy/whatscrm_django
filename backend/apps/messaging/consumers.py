@@ -109,3 +109,16 @@ class InboxConsumer(AsyncWebsocketConsumer):
             "conversation_id": event["conversation_id"],
             "message":         event["message"],
         }))
+
+    async def user_notification(self, event):
+        """Push a per-user notification alert (e.g. custom date field reminder)."""
+        await self.send(text_data=json.dumps({
+            "type":         "notification",
+            "notification": event["notification"],
+        }))
+
+    async def notifications_refresh(self, event):
+        """Tell the client to refresh its notification list (e.g. after deal deletion)."""
+        await self.send(text_data=json.dumps({
+            "type": "notifications_refresh",
+        }))

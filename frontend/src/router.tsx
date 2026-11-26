@@ -21,6 +21,7 @@ import ConfirmedBookings from "./pages/ConfirmedBookings";
 import PipelineTable from "./pages/PipelineTable";
 import Users from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
+import Notifications from "./pages/Notifications";
 
 
 
@@ -69,6 +70,7 @@ export function Router() {
       <Route path="/pipeline-table" element={<PipelineTable />} />
       <Route path="/pipeline" element={<Pipeline />} />
       <Route path="/confirmed-bookings" element={<ConfirmedBookings />} />
+      <Route path="/notifications" element={<Notifications />} />
       <Route path="/ai-agent" element={<AiAgent />} />
       <Route path="/login" element={<Analytics />} />
       <Route path="*" element={<Analytics />} />

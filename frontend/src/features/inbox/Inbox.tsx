@@ -5,7 +5,6 @@ import { ChatList } from "./components/chat-list";
 import { ChatWindow } from "./components/ChatWindow";
 import { MessageComposer } from "./components/MessageComposer";
 import { StartChatModal } from "./components/StartChatModal";
-import { useInboxSocket } from "./hooks/useInboxSocket";
 import { isWhatsAppWindowOpen } from "./utils";
 import { useMessagingStore, messagingStore } from "../../store/messagingStore";
 import { messagingApi } from "../../api/messaging";
@@ -73,16 +72,13 @@ export function Inbox() {
     }
   }, [searchParams]);
 
-  // Initialize live WebSocket connection
-  useInboxSocket();
-
   // Load conversations on mount
   useEffect(() => {
     // Zero-delay: don't show loading if we already have conversations
     if (store.conversations.length === 0) {
       messagingStore.setState({ isLoadingConversations: true });
     }
-    
+
     messagingApi.listConversations({
       limit: 30,
       offset: 0,
@@ -133,7 +129,7 @@ export function Inbox() {
 
     if (!store.messagesByConvId[activeIdStr]) {
       messagingStore.setState({ isLoadingMessages: true });
-      
+
       Promise.all([
         messagingApi.getConversation(activeIdStr),
         messagingApi.getConversationMessages(activeIdStr, 50, 0)

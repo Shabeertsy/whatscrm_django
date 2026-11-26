@@ -7,6 +7,7 @@ import { AddDealModal } from "./components/AddDealModal";
 import { CreatePipelineModal } from "./components/CreatePipelineModal";
 import { ManagePipelinesModal } from "./components/ManagePipelinesModal";
 import { AddStageModal } from "./components/AddStageModal";
+import { DateReminderRulesModal } from "./components/DateReminderRulesModal";
 import { PipelineSwitcher, PipelineInfoBar } from "./components/PipelineSwitcher";
 import { Pipeline as PipelineType, Deal, PipelineField } from "./api";
 import { whatsappApi } from "../../api/whatsapp";
@@ -54,6 +55,7 @@ export function Pipeline() {
   const [showPipelineSettingsModal, setShowPipelineSettingsModal] = useState(false);
   const [managePipelineInitialId, setManagePipelineInitialId] = useState<string | null>(null);
   const [showAddStageModal, setShowAddStageModal] = useState(false);
+  const [showDateRemindersModal, setShowDateRemindersModal] = useState(false);
 
   const allActiveExtraFields = React.useMemo(() => {
     const map = new Map<string, PipelineField>();
@@ -131,6 +133,7 @@ export function Pipeline() {
             setManagePipelineInitialId(activePipeline.id);
             setShowPipelineSettingsModal(true);
           }}
+          onManageReminders={() => setShowDateRemindersModal(true)}
         />
       )}
 
@@ -214,6 +217,14 @@ export function Pipeline() {
             handleAddStage(title, color, isConfirmed);
             setShowAddStageModal(false);
           }}
+        />
+      )}
+
+      {showDateRemindersModal && activePipeline && (
+        <DateReminderRulesModal
+          pipeline={activePipeline}
+          stages={activePipeline.stages || []}
+          onClose={() => setShowDateRemindersModal(false)}
         />
       )}
     </div>

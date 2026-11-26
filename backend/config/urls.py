@@ -34,6 +34,7 @@ urlpatterns = [
     path("api/ai/", include("apps.ai.urls")),
     path("api/flows/", include("apps.flows.urls")),
     path("api/evolution/", include("apps.evolution.urls")),
+    path("api/notifications/", include("apps.notifications.urls")),
 ]
 
 if settings.DEBUG:
