@@ -22,6 +22,7 @@ import PipelineTable from "./pages/PipelineTable";
 import Users from "./pages/Users";
 import UserDetail from "./pages/UserDetail";
 import Notifications from "./pages/Notifications";
+import CallHistory from "./pages/CallHistory";
 
 
 
@@ -62,6 +63,7 @@ export function Router() {
       <Route path="/custom-messages" element={<CustomMessages />} />
       <Route path="/media" element={<MediaLibrary />} />
       <Route path="/voice" element={<Voice />} />
+      <Route path="/call-history" element={<CallHistory />} />
       <Route path="/contacts" element={<Contacts />} />
       <Route path="/users" element={<Users />} />
       <Route path="/users/:id" element={<UserDetail />} />

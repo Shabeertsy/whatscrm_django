@@ -24,6 +24,7 @@ class Permission(str, Enum):
     ACCESS_PIPELINE = "canAccessPipeline"
     ACCESS_CONFIRMED_BOOKINGS = "canAccessConfirmedBookings"
     ACCESS_CONTACTS = "canAccessContacts"
+    ACCESS_CALL_HISTORY = "canAccessCallHistory"
     ACCESS_HOTELS = "canAccessHotels"
     ACCESS_TEMPLATES = "canAccessTemplates"
     ACCESS_CUSTOM_MESSAGES = "canAccessCustomMessages"

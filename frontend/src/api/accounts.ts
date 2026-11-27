@@ -43,6 +43,7 @@ export type PermissionKey =
   | 'canAccessPipeline'
   | 'canAccessConfirmedBookings'
   | 'canAccessContacts'
+  | 'canAccessCallHistory'
   | 'canAccessHotels'
   | 'canAccessTemplates'
   | 'canAccessCustomMessages'

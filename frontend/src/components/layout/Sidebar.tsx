@@ -20,6 +20,7 @@ import {
   Layers,
   CheckCircle,
   LayoutList,
+  PhoneCall,
 } from "lucide-react";
 import { useRouter } from "../../router";
 import { useAuthStore } from "../../store/authStore";
@@ -64,6 +65,7 @@ export function Sidebar() {
         { id: "/pipeline", label: "Pipeline", icon: Sliders, permitted: permissions.canAccessPipeline },
         { id: "/pipeline-table", label: "Pipeline Table", icon: LayoutList, permitted: permissions.canAccessPipeline },
         { id: "/contacts", label: "Contacts", icon: Contact2, permitted: permissions.canAccessContacts },
+        { id: "/call-history", label: "Call History", icon: PhoneCall, permitted: permissions.canAccessCallHistory },
       ],
     },
 

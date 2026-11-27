@@ -35,6 +35,7 @@ const ALL_MODULES: ModuleMeta[] = [
   { key: 'canAccessPipeline', label: 'Pipeline & Deals', description: 'Manage sales pipeline stages and deal cards', category: 'Core' },
   { key: 'canAccessConfirmedBookings', label: 'Confirmed Bookings', description: 'View and manage confirmed hotel booking records', category: 'Core' },
   { key: 'canAccessContacts', label: 'Contacts Directory', description: 'View, create and manage CRM contacts', category: 'Core' },
+  { key: 'canAccessCallHistory', label: 'Call History', description: 'View mobile call logs and manage call remarks', category: 'Core' },
   { key: 'canAccessHotels', label: 'Hotels & Resorts', description: 'Access property management and booking module', category: 'Core' },
   { key: 'canAccessTemplates', label: 'Message Templates', description: 'Create and submit WhatsApp broadcast templates', category: 'Marketing' },
   { key: 'canAccessCustomMessages', label: 'Custom Messages', description: 'Build and schedule custom messaging flows', category: 'Marketing' },
@@ -72,7 +73,7 @@ const ROLES: RoleMeta[] = [
     defaultPermissions: {
       canAccessDashboard: true, canAccessChats: true, canAccessPipeline: true,
       canAccessConfirmedBookings: true,
-      canAccessContacts: true, canAccessHotels: true, canAccessTemplates: true,
+      canAccessContacts: true, canAccessCallHistory: true, canAccessHotels: true, canAccessTemplates: true,
       canAccessCustomMessages: true, canAccessMedia: true, canAccessAiAgent: true,
       canAccessAutomations: true, canAccessSettings: true,
       canAccessSettingsWhatsapp: true, canAccessSettingsProxies: true,
@@ -89,7 +90,7 @@ const ROLES: RoleMeta[] = [
     defaultPermissions: {
       canAccessDashboard: true, canAccessChats: true, canAccessPipeline: true,
       canAccessConfirmedBookings: true,
-      canAccessContacts: true, canAccessHotels: true, canAccessTemplates: false,
+      canAccessContacts: true, canAccessCallHistory: true, canAccessHotels: true, canAccessTemplates: false,
       canAccessCustomMessages: false, canAccessMedia: false, canAccessAiAgent: false,
       canAccessAutomations: false, canAccessSettings: false,
       canAccessSettingsWhatsapp: false, canAccessSettingsProxies: false,
@@ -106,7 +107,7 @@ const ROLES: RoleMeta[] = [
     defaultPermissions: {
       canAccessDashboard: true, canAccessChats: false, canAccessPipeline: false,
       canAccessConfirmedBookings: false,
-      canAccessContacts: true, canAccessHotels: true, canAccessTemplates: false,
+      canAccessContacts: true, canAccessCallHistory: false, canAccessHotels: true, canAccessTemplates: false,
       canAccessCustomMessages: false, canAccessMedia: false, canAccessAiAgent: false,
       canAccessAutomations: false, canAccessSettings: false,
       canAccessSettingsWhatsapp: false, canAccessSettingsProxies: false,
