@@ -133,8 +133,35 @@ def format_offset_label(
     offset_value: int,
     offset_unit: str = "days",
     trigger_mode: str = "exact_offset",
+    raw_date: Optional[datetime.date] = None,
+    now: Optional[datetime.datetime] = None,
+    timezone_name: str = "Asia/Kolkata",
 ) -> str:
-    """Human-readable label describing the relative timing of a reminder."""
+    """
+    Human-readable label describing the timing of a reminder.
+    When raw_date is provided, computes the actual day difference from today in the
+    rule's timezone ('yesterday', 'today', 'tomorrow', 'in X days', 'X days ago').
+    """
+    if raw_date is not None:
+        tz = _resolve_tz(timezone_name)
+        now_utc = now or datetime.datetime.now(datetime.timezone.utc)
+        today_local = now_utc.astimezone(tz).date()
+        diff_days = (raw_date - today_local).days
+
+        if diff_days == 0:
+            return "today"
+        if diff_days == 1:
+            return "tomorrow"
+        if diff_days == -1:
+            return "yesterday"
+        if diff_days > 1:
+            if offset_unit == "weeks" and diff_days % 7 == 0:
+                weeks = diff_days // 7
+                return f"in {weeks} {'week' if weeks == 1 else 'weeks'}"
+            return f"in {diff_days} days"
+        abs_days = abs(diff_days)
+        return f"{abs_days} {'day' if abs_days == 1 else 'days'} ago"
+
     val = int(offset_value or 0)
     abs_val = abs(val)
     singular = {"days": "day", "weeks": "week", "months": "month"}.get(offset_unit, "day")
@@ -142,17 +169,15 @@ def format_offset_label(
 
     if trigger_mode == "within":
         if abs_val == 0:
-            return "today"
+            return "on the date"
         return f"within {abs_val} {unit_word}"
 
     if val == 0:
-        return "today"
+        return "on the date"
 
-    if val == -1 and offset_unit == "days":
-        return "tomorrow"
     if val < 0:
-        return f"in {abs_val} {unit_word}"
-    return f"{abs_val} {unit_word} ago"
+        return f"{abs_val} {unit_word} before"
+    return f"{abs_val} {unit_word} after"
 
 
 def discover_pipeline_date_fields(pipeline, include_data_scan: bool = True) -> list[dict]:

@@ -343,6 +343,9 @@ def dispatch_due_reminders(now: Optional[datetime.datetime] = None) -> dict:
             rule.offset_value,
             rule.offset_unit,
             trigger_mode=rule.trigger_mode,
+            raw_date=reminder.raw_date,
+            now=now,
+            timezone_name=rule.timezone_name,
         )
 
         context = {
