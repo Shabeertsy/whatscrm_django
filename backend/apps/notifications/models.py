@@ -24,6 +24,11 @@ class OffsetUnit(models.TextChoices):
     MONTHS = "months", "Months"
 
 
+class TriggerMode(models.TextChoices):
+    EXACT_OFFSET = "exact_offset", "Exact Offset"
+    WITHIN = "within", "Within Window"
+
+
 class DateNotificationRule(BaseModel):
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -47,6 +52,11 @@ class DateNotificationRule(BaseModel):
     field_label = models.CharField(max_length=150, blank=True, default="")
 
     # Relative offset: negative = before, 0 = on date, positive = after
+    trigger_mode = models.CharField(
+        max_length=20,
+        choices=TriggerMode.choices,
+        default=TriggerMode.EXACT_OFFSET,
+    )
     offset_days = models.IntegerField(default=0)
     offset_value = models.IntegerField(default=0)
     offset_unit = models.CharField(
@@ -54,7 +64,8 @@ class DateNotificationRule(BaseModel):
         choices=OffsetUnit.choices,
         default=OffsetUnit.DAYS,
     )
-    notify_time = models.TimeField(default=datetime.time(9, 0))
+    use_exact_time = models.BooleanField(default=False)
+    notify_time = models.TimeField(default=datetime.time(9, 0), null=True, blank=True)
     timezone_name = models.CharField(max_length=64, default="Asia/Kolkata")
 
     recipient_mode = models.CharField(
@@ -78,9 +89,14 @@ class DateNotificationRule(BaseModel):
         verbose_name_plural = "Date Notification Rules"
 
     def save(self, *args, **kwargs):
+        if self.notify_time is None:
+            self.notify_time = datetime.time(9, 0)
+        if self.trigger_mode == TriggerMode.WITHIN:
+            self.offset_value = abs(int(self.offset_value or 0))
         if self.offset_unit == OffsetUnit.DAYS and self.offset_value == 0 and self.offset_days != 0:
-            self.offset_value = self.offset_days
-        elif self.offset_unit == OffsetUnit.WEEKS:
+            self.offset_value = abs(self.offset_days) if self.trigger_mode == TriggerMode.WITHIN else self.offset_days
+
+        if self.offset_unit == OffsetUnit.WEEKS:
             self.offset_days = self.offset_value * 7
         elif self.offset_unit == OffsetUnit.MONTHS:
             self.offset_days = self.offset_value * 30
@@ -89,7 +105,8 @@ class DateNotificationRule(BaseModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.pipeline.name} · {self.field_label or self.field_key} ({self.offset_value:+d} {self.offset_unit})"
+        prefix = "within " if self.trigger_mode == TriggerMode.WITHIN else ""
+        return f"{self.pipeline.name} · {self.field_label or self.field_key} ({prefix}{self.offset_value} {self.offset_unit})"
 
 
 class ScheduledDealReminder(BaseModel):

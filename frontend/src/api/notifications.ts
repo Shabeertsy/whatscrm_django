@@ -8,6 +8,8 @@ export type RecipientMode =
 
 export type OffsetUnit = "days" | "weeks" | "months";
 
+export type TriggerMode = "exact_offset" | "within";
+
 export interface AppNotification {
   id: string;
   category: string;
@@ -39,9 +41,11 @@ export interface DateNotificationRule {
   stage_title?: string | null;
   field_key: string;
   field_label: string;
+  trigger_mode?: TriggerMode;
   offset_days: number;
   offset_value?: number;
   offset_unit?: OffsetUnit;
+  use_exact_time?: boolean;
   notify_time: string;
   timezone_name: string;
   recipient_mode: RecipientMode;

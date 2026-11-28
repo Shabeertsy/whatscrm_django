@@ -35,6 +35,7 @@ class DateNotificationRuleSerializer(serializers.ModelSerializer):
     pipeline_name = serializers.CharField(source="pipeline.name", read_only=True)
     stage_title = serializers.CharField(source="stage.title", read_only=True, default=None)
     pending_count = serializers.SerializerMethodField()
+    notify_time = serializers.TimeField(required=False, allow_null=True)
 
     class Meta:
         model = DateNotificationRule
@@ -46,9 +47,11 @@ class DateNotificationRuleSerializer(serializers.ModelSerializer):
             "stage_title",
             "field_key",
             "field_label",
+            "trigger_mode",
             "offset_days",
             "offset_value",
             "offset_unit",
+            "use_exact_time",
             "notify_time",
             "timezone_name",
             "recipient_mode",

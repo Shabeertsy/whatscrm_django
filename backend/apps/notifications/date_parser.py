@@ -54,43 +54,99 @@ def add_months(base_date: datetime.date, months: int) -> datetime.date:
     return datetime.date(year, month, day)
 
 
+def _resolve_tz(timezone_name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(timezone_name or "UTC")
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def apply_date_offset(
+    raw_date: datetime.date,
+    offset_value: int = 0,
+    offset_unit: str = "days",
+) -> datetime.date:
+    val = int(offset_value or 0)
+    if offset_unit == "months":
+        return add_months(raw_date, val)
+    if offset_unit == "weeks":
+        return raw_date + datetime.timedelta(weeks=val)
+    return raw_date + datetime.timedelta(days=val)
+
+
 def compute_fire_at_utc(
     raw_date: datetime.date,
     offset_days: int = 0,
-    notify_time: datetime.time = datetime.time(9, 0),
+    notify_time: Optional[datetime.time] = datetime.time(9, 0),
     timezone_name: str = "Asia/Kolkata",
     offset_unit: str = "days",
+    use_exact_time: bool = True,
 ) -> datetime.datetime:
     """
     Compute the UTC timestamp when a reminder should fire given the deal date,
-    relative offset (days/weeks/months), local wall-clock time, and timezone name.
+    relative offset (days/weeks/months), optional local wall-clock time, and timezone name.
+    When use_exact_time is False, triggers from the start of the target day (00:00 local).
     """
-    try:
-        tz = ZoneInfo(timezone_name or "UTC")
-    except (ZoneInfoNotFoundError, KeyError, ValueError):
-        tz = ZoneInfo("UTC")
-
-    val = int(offset_days or 0)
-    if offset_unit == "months":
-        target_date = add_months(raw_date, val)
-    elif offset_unit == "weeks":
-        target_date = raw_date + datetime.timedelta(weeks=val)
-    else:
-        target_date = raw_date + datetime.timedelta(days=val)
-
-    local_dt = datetime.datetime.combine(target_date, notify_time or datetime.time(9, 0), tzinfo=tz)
+    tz = _resolve_tz(timezone_name)
+    target_date = apply_date_offset(raw_date, offset_days, offset_unit)
+    effective_time = (
+        (notify_time or datetime.time(9, 0))
+        if use_exact_time
+        else datetime.time(0, 0)
+    )
+    local_dt = datetime.datetime.combine(target_date, effective_time, tzinfo=tz)
     return local_dt.astimezone(datetime.timezone.utc)
 
 
-def format_offset_label(offset_value: int, offset_unit: str = "days") -> str:
+def compute_within_fire_at_utc(
+    raw_date: datetime.date,
+    offset_value: int = 0,
+    offset_unit: str = "days",
+    timezone_name: str = "Asia/Kolkata",
+    now: Optional[datetime.datetime] = None,
+    use_exact_time: bool = False,
+    notify_time: Optional[datetime.time] = datetime.time(9, 0),
+) -> tuple[datetime.datetime, bool]:
+    """
+    Compute the UTC fire timestamp for a 'within' window rule (e.g. within 2 weeks).
+    Returns (fire_at_utc, is_expired).
+    If raw_date is still today or in the future in the rule's timezone, it is active
+    (not expired) and fires as soon as the window starts (even if already inside it).
+    """
+    tz = _resolve_tz(timezone_name)
+    now_utc = now or datetime.datetime.now(datetime.timezone.utc)
+    today_local = now_utc.astimezone(tz).date()
+
+    window_start_date = apply_date_offset(raw_date, -abs(int(offset_value or 0)), offset_unit)
+    effective_time = (
+        (notify_time or datetime.time(9, 0))
+        if use_exact_time
+        else datetime.time(0, 0)
+    )
+    start_local = datetime.datetime.combine(window_start_date, effective_time, tzinfo=tz)
+    fire_at_utc = start_local.astimezone(datetime.timezone.utc)
+    is_expired = raw_date < today_local
+    return fire_at_utc, is_expired
+
+
+def format_offset_label(
+    offset_value: int,
+    offset_unit: str = "days",
+    trigger_mode: str = "exact_offset",
+) -> str:
     """Human-readable label describing the relative timing of a reminder."""
     val = int(offset_value or 0)
-    if val == 0:
-        return "today"
-
     abs_val = abs(val)
     singular = {"days": "day", "weeks": "week", "months": "month"}.get(offset_unit, "day")
     unit_word = singular if abs_val == 1 else f"{singular}s"
+
+    if trigger_mode == "within":
+        if abs_val == 0:
+            return "today"
+        return f"within {abs_val} {unit_word}"
+
+    if val == 0:
+        return "today"
 
     if val == -1 and offset_unit == "days":
         return "tomorrow"

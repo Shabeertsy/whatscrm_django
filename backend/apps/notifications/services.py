@@ -9,13 +9,20 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .date_parser import compute_fire_at_utc, format_offset_label, parse_custom_date
+from .date_parser import (
+    _resolve_tz,
+    compute_fire_at_utc,
+    compute_within_fire_at_utc,
+    format_offset_label,
+    parse_custom_date,
+)
 from .models import (
     DateNotificationRule,
     Notification,
     RecipientMode,
     ReminderStatus,
     ScheduledDealReminder,
+    TriggerMode,
 )
 
 logger = logging.getLogger(__name__)
@@ -146,23 +153,37 @@ def _upsert_reminder_for_rule_deal(
         if (rule.offset_unit == "days" and rule.offset_value == 0 and rule.offset_days != 0)
         else rule.offset_value
     )
-    fire_at = compute_fire_at_utc(
-        raw_date=parsed_date,
-        offset_days=offset_val,
-        notify_time=rule.notify_time,
-        timezone_name=rule.timezone_name,
-        offset_unit=rule.offset_unit or "days",
-    )
+    if rule.trigger_mode == TriggerMode.WITHIN:
+        fire_at, is_expired = compute_within_fire_at_utc(
+            raw_date=parsed_date,
+            offset_value=offset_val,
+            offset_unit=rule.offset_unit or "days",
+            timezone_name=rule.timezone_name,
+            now=now,
+            use_exact_time=rule.use_exact_time,
+            notify_time=rule.notify_time,
+        )
+        target_status = (
+            ReminderStatus.SKIPPED if is_expired else ReminderStatus.PENDING
+        )
+    else:
+        fire_at = compute_fire_at_utc(
+            raw_date=parsed_date,
+            offset_days=offset_val,
+            notify_time=rule.notify_time,
+            timezone_name=rule.timezone_name,
+            offset_unit=rule.offset_unit or "days",
+            use_exact_time=rule.use_exact_time,
+        )
+        grace_cutoff = now - datetime.timedelta(hours=backfill_grace_hours)
+        target_status = (
+            ReminderStatus.SKIPPED if fire_at < grace_cutoff else ReminderStatus.PENDING
+        )
 
     # Keep already-sent reminder untouched if date and schedule timestamp did not change
     if existing and existing.status == ReminderStatus.SENT:
         if existing.raw_date == parsed_date and existing.fire_at == fire_at:
             return
-
-    grace_cutoff = now - datetime.timedelta(hours=backfill_grace_hours)
-    target_status = (
-        ReminderStatus.SKIPPED if fire_at < grace_cutoff else ReminderStatus.PENDING
-    )
 
     if existing:
         existing.raw_date = parsed_date
@@ -307,10 +328,22 @@ def dispatch_due_reminders(now: Optional[datetime.datetime] = None) -> dict:
             reminder.save(update_fields=["status", "updated_at"])
             continue
 
+        # For 'within' rules, skip if the deal's date has already passed in the rule timezone
+        if rule.trigger_mode == TriggerMode.WITHIN:
+            tz = _resolve_tz(rule.timezone_name)
+            if reminder.raw_date < now.astimezone(tz).date():
+                reminder.status = ReminderStatus.SKIPPED
+                reminder.save(update_fields=["status", "updated_at"])
+                continue
+
         contact_name, contact_phone, conv_id = _resolve_contact_info(deal)
         field_label = rule.field_label or rule.field_key.replace("_", " ").title()
         formatted_date = reminder.raw_date.strftime("%d %b %Y")
-        offset_label = format_offset_label(rule.offset_value, rule.offset_unit)
+        offset_label = format_offset_label(
+            rule.offset_value,
+            rule.offset_unit,
+            trigger_mode=rule.trigger_mode,
+        )
 
         context = {
             "deal_name": deal.name,
@@ -330,6 +363,7 @@ def dispatch_due_reminders(now: Optional[datetime.datetime] = None) -> dict:
 
         metadata = {
             "rule_id": str(rule.id),
+            "trigger_mode": rule.trigger_mode,
             "field_key": rule.field_key,
             "field_label": field_label,
             "date": reminder.raw_date.isoformat(),
@@ -346,7 +380,7 @@ def dispatch_due_reminders(now: Optional[datetime.datetime] = None) -> dict:
             for recipient in recipients:
                 dedup_key = (
                     f"{recipient.id}:{rule.id}:{deal.id}:"
-                    f"{reminder.raw_date.isoformat()}:{rule.offset_value}:{rule.offset_unit}"
+                    f"{reminder.raw_date.isoformat()}:{rule.trigger_mode}:{rule.offset_value}:{rule.offset_unit}"
                 )
                 try:
                     notif, created = Notification.objects.get_or_create(
