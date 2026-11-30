@@ -2,6 +2,8 @@ import { useState, useMemo, useEffect } from 'react';
 import type { Conversation } from '../../../api/messaging';
 import { getStages, PipelineStage } from '../../pipeline/api';
 
+
+
 export type AssignmentFilter = 'all' | 'mine' | 'unassigned';
 
 export function useChatFilters(chats: Conversation[], selectedChatId?: string | null) {
@@ -18,8 +20,8 @@ export function useChatFilters(chats: Conversation[], selectedChatId?: string | 
   }, []);
 
   const availableStages = useMemo(() => {
-    // Return all stage titles from the active pipeline
-    return allStages.map(s => s.title);
+    // Return unique stage titles from the active pipeline
+    return Array.from(new Set(allStages.map(s => s.title).filter(Boolean)));
   }, [allStages]);
 
   const filteredChats = useMemo(() => {
@@ -67,7 +69,7 @@ export function useChatFilters(chats: Conversation[], selectedChatId?: string | 
     });
 
     return result;
-  }, [chats, statusFilter, searchQuery, stageFilter, selectedChatId]);
+  }, [chats, statusFilter, searchQuery, stageFilter, instanceFilter, selectedChatId]);
 
   return {
     searchQuery,

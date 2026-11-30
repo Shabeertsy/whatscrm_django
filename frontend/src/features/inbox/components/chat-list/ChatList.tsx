@@ -22,6 +22,9 @@ interface ChatListProps {
   isLoading?: boolean;
   onAssignmentFilterChange?: (filter: 'all' | 'mine' | 'unassigned') => void;
   onInstanceFilterChange?: (instanceId: string) => void;
+  onStageFilterChange?: (stage: string) => void;
+  onStatusFilterChange?: (status: string) => void;
+  onSearchChange?: (query: string) => void;
 }
 
 
@@ -34,6 +37,9 @@ export const ChatList = memo(function ChatList({
   isLoading,
   onAssignmentFilterChange,
   onInstanceFilterChange,
+  onStageFilterChange,
+  onStatusFilterChange,
+  onSearchChange,
 }: ChatListProps) {
   const {
     searchQuery,
@@ -70,6 +76,21 @@ export const ChatList = memo(function ChatList({
   const handleSetInstanceFilter = (id: string) => {
     setInstanceFilter(id);
     onInstanceFilterChange?.(id);
+  };
+
+  const handleSetStageFilter = (stage: string) => {
+    setStageFilter(stage);
+    onStageFilterChange?.(stage);
+  };
+
+  const handleSetStatusFilter = (status: string) => {
+    setStatusFilter(status);
+    onStatusFilterChange?.(status);
+  };
+
+  const handleSetSearchQuery = (q: string) => {
+    setSearchQuery(q);
+    onSearchChange?.(q);
   };
 
   const [isSelectMode, setIsSelectMode] = useState(false);
@@ -168,10 +189,15 @@ export const ChatList = memo(function ChatList({
         const limit = 30;
         const offset = store.conversationOffset;
 
-        // Since we filtered chats locally via searchQuery/statusFilter, loading more might be tricky.
-        // We will pass current search and status filter to the API if needed, 
-        // but for now we'll just fetch the next page of the global list.
-        const res = await messagingApi.listConversations({ limit, offset });
+        const res = await messagingApi.listConversations({
+          limit,
+          offset,
+          ...(assignmentFilter !== 'all' ? { assigned: assignmentFilter } : {}),
+          ...(instanceFilter !== 'all' ? { instance: instanceFilter } : {}),
+          ...(stageFilter !== 'all' ? { stage: stageFilter } : {}),
+          ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+          ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+        });
         const nextHasMore = !!res.data.next;
         messagingStore.appendConversations(res.data.results, nextHasMore, offset + limit);
       } catch (err) {
@@ -258,11 +284,11 @@ export const ChatList = memo(function ChatList({
 
         <ChatFilters
           searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
+          setSearchQuery={handleSetSearchQuery}
           statusFilter={statusFilter}
-          setStatusFilter={setStatusFilter}
+          setStatusFilter={handleSetStatusFilter}
           stageFilter={stageFilter}
-          setStageFilter={setStageFilter}
+          setStageFilter={handleSetStageFilter}
           availableStages={availableStages}
           assignmentFilter={assignmentFilter}
           setAssignmentFilter={handleSetAssignmentFilter}

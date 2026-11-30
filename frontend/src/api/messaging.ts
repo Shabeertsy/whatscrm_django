@@ -158,8 +158,8 @@ export interface FlowExecution {
 
 //  API Functions 
 export const messagingApi = {
-  /** List conversations — optionally filter by status / assigned / instance */
-  listConversations(params?: { status?: string; search?: string; limit?: number; offset?: number; assigned?: string; agent_id?: string; instance?: string }) {
+  /** List conversations — optionally filter by status / assigned / instance / stage / search */
+  listConversations(params?: { status?: string; search?: string; limit?: number; offset?: number; assigned?: string; agent_id?: string; instance?: string; stage?: string }) {
     return apiClient.get<PaginatedConversations>(`${BASE}/conversations/`, { params });
   },
 

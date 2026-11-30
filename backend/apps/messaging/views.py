@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone as django_tz
-from django.db.models import Q
+from django.db.models import Case, IntegerField, OuterRef, Q, Subquery, Value, When
 from django.core.files.storage import default_storage
 from .storage_backends import get_whatsapp_storage
 
@@ -113,24 +113,55 @@ class ConversationListAPIView(APIView):
     def get(self, request):
         qs = Conversation.objects.select_related(
             'contact', 'contact__crm_contact', 'instance', 'assigned_agent'
-        ).prefetch_related('assigned_agents')
+        ).prefetch_related(
+            'assigned_agents',
+            'contact__pipeline_deals__stage',
+            'contact__pipeline_deals__pipeline',
+        )
 
         # owner and location isolation 
         qs = scope_conversations_qs(qs, request.user)
 
         status_filter = request.query_params.get('status')
         instance_id   = request.query_params.get('instance')
-        search        = request.query_params.get('search')
+        stage_filter  = (request.query_params.get('stage') or '').strip()
+        search        = (request.query_params.get('search') or '').strip()
         assigned      = request.query_params.get('assigned')  # 'mine' | 'unassigned' | 'all' | <user_id>
         agent_id      = request.query_params.get('agent_id') or request.query_params.get('user_id')
 
-        if status_filter:
+        if status_filter and status_filter != 'all':
             qs = qs.filter(status=status_filter)
-        if instance_id:
+        if instance_id and instance_id != 'all':
             qs = qs.filter(instance_id=instance_id)
+        if stage_filter and stage_filter.lower() != 'all':
+            from apps.contacts.models import PipelineDeal
+            active_deal_qs = (
+                PipelineDeal.objects
+                .filter(wa_contact_id=OuterRef('contact_id'))
+                .annotate(
+                    is_active_pipe=Case(
+                        When(pipeline__is_active=True, then=Value(1)),
+                        default=Value(0),
+                        output_field=IntegerField(),
+                    )
+                )
+                .order_by('-is_active_pipe', '-created_at')
+            )
+            qs = qs.annotate(
+                _active_stage_title=Subquery(active_deal_qs.values('stage__title')[:1]),
+                _active_stage_id=Subquery(active_deal_qs.values('stage_id')[:1]),
+            )
+            try:
+                stage_uuid = uuid.UUID(stage_filter)
+                qs = qs.filter(_active_stage_id=stage_uuid)
+            except (ValueError, TypeError):
+                qs = qs.filter(_active_stage_title__iexact=stage_filter)
         if search:
-            qs = qs.filter(contact__name__icontains=search) | \
-                 qs.filter(contact__phone__icontains=search)
+            qs = qs.filter(
+                Q(contact__name__icontains=search)
+                | Q(contact__crm_contact__name__icontains=search)
+                | Q(contact__phone__icontains=search)
+            )
         if agent_id:
             qs = qs.filter(Q(assigned_agent_id=agent_id) | Q(assigned_agents__id=agent_id)).distinct()
         elif assigned == 'mine':

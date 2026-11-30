@@ -27,6 +27,10 @@ export function Inbox() {
   const [isAiActive, setIsAiActive] = useState(false);
   const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'mine' | 'unassigned'>('all');
   const [instanceFilter, setInstanceFilter] = useState<string>('all');
+  const [stageFilter, setStageFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
 
   // Guard: user doesn't have access to chats
   if (!allowed) {
@@ -72,18 +76,36 @@ export function Inbox() {
     }
   }, [searchParams]);
 
-  // Load conversations on mount
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Load conversations on mount and whenever backend-supported filters change
   useEffect(() => {
     // Zero-delay: don't show loading if we already have conversations
     if (store.conversations.length === 0) {
       messagingStore.setState({ isLoadingConversations: true });
     }
 
+    const hasNarrowingFilter =
+      stageFilter !== 'all' ||
+      statusFilter !== 'all' ||
+      instanceFilter !== 'all' ||
+      assignmentFilter !== 'all' ||
+      Boolean(debouncedSearch);
+    const pageLimit = hasNarrowingFilter ? 100 : 30;
+
     messagingApi.listConversations({
-      limit: 30,
+      limit: pageLimit,
       offset: 0,
       ...(assignmentFilter !== 'all' ? { assigned: assignmentFilter } : {}),
       ...(instanceFilter !== 'all' ? { instance: instanceFilter } : {}),
+      ...(stageFilter !== 'all' ? { stage: stageFilter } : {}),
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+      ...(debouncedSearch ? { search: debouncedSearch } : {}),
     })
       .then(res => {
         const hasMore = !!res.data.next;
@@ -91,7 +113,7 @@ export function Inbox() {
         const targetConvStr = targetConv ? String(targetConv) : null;
         const convList = res.data.results.map(c => ({ ...c, id: String(c.id) }));
 
-        messagingStore.setConversations(convList, hasMore, 30);
+        messagingStore.setConversations(convList, hasMore, pageLimit);
 
         if (targetConvStr) {
           messagingStore.setActiveConversation(targetConvStr);
@@ -103,16 +125,27 @@ export function Inbox() {
         console.error("Failed to load conversations:", err);
         messagingStore.setState({ error: "Failed to load conversations", isLoadingConversations: false });
       });
-  }, [assignmentFilter, instanceFilter]);
+  }, [assignmentFilter, instanceFilter, stageFilter, statusFilter, debouncedSearch]);
 
-  // Re-fetch conversations when assignment filter changes
+  // Re-fetch conversations when filters change
   const handleAssignmentFilterChange = useCallback((filter: 'all' | 'mine' | 'unassigned') => {
     setAssignmentFilter(filter);
-    // useEffect([assignmentFilter, instanceFilter]) will automatically re-fetch from backend
   }, []);
 
   const handleInstanceFilterChange = useCallback((instId: string) => {
     setInstanceFilter(instId);
+  }, []);
+
+  const handleStageFilterChange = useCallback((stage: string) => {
+    setStageFilter(stage);
+  }, []);
+
+  const handleStatusFilterChange = useCallback((status: string) => {
+    setStatusFilter(status);
+  }, []);
+
+  const handleSearchChange = useCallback((query: string) => {
+    setSearchQuery(query);
   }, []);
 
   // When active conversation changes, fetch messages and mark as read
@@ -349,6 +382,9 @@ export function Inbox() {
         onStartNewChat={() => setShowStartChat(true)}
         onAssignmentFilterChange={handleAssignmentFilterChange}
         onInstanceFilterChange={handleInstanceFilterChange}
+        onStageFilterChange={handleStageFilterChange}
+        onStatusFilterChange={handleStatusFilterChange}
+        onSearchChange={handleSearchChange}
       />
       <div className="flex-1 flex flex-col h-full min-w-0 bg-white dark:bg-slate-900">
         {!activeConversation ? (
