@@ -38,6 +38,8 @@ export function usePipeline() {
   const [contacts, setContacts] = useState<any[]>([]);
   const [agents, setAgents] = useState<AssignableAgent[]>([]);
   const [instanceFilter, setInstanceFilter] = useState<string>("all");
+  const [search, setSearch] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -56,10 +58,17 @@ export function usePipeline() {
   };
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     if (activePipeline) {
-      fetchDeals(activePipeline.id, undefined, instanceFilter);
+      fetchDeals(activePipeline.id, undefined, instanceFilter, debouncedSearch);
     }
-  }, [activePipeline?.id, instanceFilter]);
+  }, [activePipeline?.id, instanceFilter, debouncedSearch]);
 
   const fetchPipelines = async () => {
     try {
@@ -75,9 +84,14 @@ export function usePipeline() {
     }
   };
 
-  const fetchDeals = async (pipelineId: string, timeframe?: string, inst?: string) => {
+  const fetchDeals = async (pipelineId: string, timeframe?: string, inst?: string, searchTerm?: string) => {
     try {
-      const data = await getDeals(pipelineId, timeframe, inst ?? instanceFilter);
+      const data = await getDeals(
+        pipelineId,
+        timeframe,
+        inst ?? instanceFilter,
+        searchTerm ?? debouncedSearch,
+      );
       setDeals(data);
     } catch {
       toast.error("Failed to load deals");
@@ -95,7 +109,9 @@ export function usePipeline() {
 
   const handleSwitchPipeline = async (pipeline: Pipeline) => {
     setActivePipeline(pipeline);
-    fetchDeals(pipeline.id);
+    if (pipeline.id === activePipeline?.id) {
+      fetchDeals(pipeline.id, undefined, instanceFilter, debouncedSearch);
+    }
   };
 
   const handleActivatePipeline = async (pipelineId: string) => {
@@ -377,7 +393,7 @@ export function usePipeline() {
       toast.success(targetAgent ? `Assigned to ${targetAgent.name}` : 'Deal unassigned');
     } catch {
       toast.error('Failed to update assigned user');
-      if (activePipeline) fetchDeals(activePipeline.id, undefined, instanceFilter);
+      if (activePipeline) fetchDeals(activePipeline.id, undefined, instanceFilter, debouncedSearch);
     }
   };
 
@@ -404,5 +420,7 @@ export function usePipeline() {
     handleAssignDeal,
     instanceFilter,
     setInstanceFilter,
+    search,
+    setSearch,
   };
 }

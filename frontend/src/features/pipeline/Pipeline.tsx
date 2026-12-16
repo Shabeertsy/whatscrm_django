@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import PageHeader from "../../components/shared/PageHeader";
 import KanbanBoard from "./KanbanBoard";
-import { Plus, Loader2, Smartphone, ChevronDown } from "lucide-react";
+import { Plus, Loader2, Smartphone, ChevronDown, Search, X } from "lucide-react";
 import { usePipeline } from "./hooks/usePipeline";
 import { AddDealModal } from "./components/AddDealModal";
 import { CreatePipelineModal } from "./components/CreatePipelineModal";
@@ -37,6 +37,8 @@ export function Pipeline() {
     handleAssignDeal,
     instanceFilter,
     setInstanceFilter,
+    search,
+    setSearch,
     isLoading,
   } = usePipeline();
 
@@ -76,6 +78,26 @@ export function Pipeline() {
         title="CRM Deal Pipeline"
         description="Track lead conversions, deals value, and sales pipelines."
       >
+        <div className="relative w-48 lg:w-60 xl:w-64 group">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 group-focus-within:text-[#007e3a] transition-colors pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search deals, contacts, phone"
+            className="w-full h-8 pl-8 pr-7 bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 rounded-lg text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-[#007e3a] transition-colors shadow-xs"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              title="Clear search"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
         <PipelineSwitcher
           pipelines={pipelines}
           activePipeline={activePipeline}
