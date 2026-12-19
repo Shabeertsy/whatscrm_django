@@ -329,5 +329,17 @@ EVOLUTION_WEBHOOK_BASE_URL = os.getenv(
     os.getenv("BACKEND_PUBLIC_URL", "http://localhost:8000")
 ).rstrip("/")
 
+# Plivo & AI Voice Agent
+PLIVO_AUTH_ID = os.getenv("PLIVO_AUTH_ID", "")
+PLIVO_AUTH_TOKEN = os.getenv("PLIVO_AUTH_TOKEN", "")
+PLIVO_CALLER_ID = os.getenv("PLIVO_CALLER_ID", "")
+VOICE_AGENT_API_KEY = os.getenv("VOICE_AGENT_API_KEY", os.getenv("CRM_API_KEY", ""))
+VOICE_AGENT_WS_URLS = {
+    "ml-IN": os.getenv("VOICE_AGENT_WS_ML", "wss://localhost:7860/ws"),
+    "hi-IN": os.getenv("VOICE_AGENT_WS_HI", "wss://localhost:7861/ws"),
+    "en-IN": os.getenv("VOICE_AGENT_WS_EN", "wss://localhost:7862/ws"),
+}
+
+
 
 
