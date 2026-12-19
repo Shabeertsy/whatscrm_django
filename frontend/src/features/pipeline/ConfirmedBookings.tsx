@@ -8,14 +8,18 @@ import {
   ViewBookingModal,
   EditBookingModal,
   BookingNoteModal,
+  BookingPdfModal,
 } from './components/confirmed_bookings';
+import type { ConfirmedBooking } from './api';
 
 
 export function ConfirmedBookings() {
   const { allowed } = usePermissionGate('canAccessConfirmedBookings');
+  const [pdfBooking, setPdfBooking] = React.useState<ConfirmedBooking | null>(null);
 
   const {
     bookings,
+    pipelines,
     filteredBookings,
     pipelineNames,
     selectedPipeline,
@@ -117,6 +121,7 @@ export function ConfirmedBookings() {
         onEdit={handleOpenEdit}
         onDelete={handleDeleteBooking}
         onOpenNote={handleOpenNoteModal}
+        onPrintPdf={setPdfBooking}
         page={page}
         pageSize={pageSize}
         totalPages={totalPages}
@@ -129,6 +134,7 @@ export function ConfirmedBookings() {
         booking={viewingBooking}
         onClose={() => setViewingBooking(null)}
         onEdit={handleOpenEdit}
+        onPrintPdf={setPdfBooking}
         getBookingFields={getBookingFields}
       />
 
@@ -151,6 +157,13 @@ export function ConfirmedBookings() {
         onNoteChange={setNoteText}
         onClose={handleCloseNoteModal}
         onSave={handleSaveNoteModal}
+      />
+
+      {/* Booking Invoice / PDF Modal */}
+      <BookingPdfModal
+        booking={pdfBooking}
+        pipelines={pipelines}
+        onClose={() => setPdfBooking(null)}
       />
     </div>
   );

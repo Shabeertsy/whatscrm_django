@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { X, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ConfirmedBooking } from '../../api';
 import { BookingFieldConfig } from './types';
@@ -9,6 +9,7 @@ interface ViewBookingModalProps {
   booking: ConfirmedBooking | null;
   onClose: () => void;
   onEdit: (booking: ConfirmedBooking) => void;
+  onPrintPdf?: (booking: ConfirmedBooking) => void;
   getBookingFields: (booking: ConfirmedBooking) => BookingFieldConfig[];
 }
 
@@ -16,6 +17,7 @@ export function ViewBookingModal({
   booking,
   onClose,
   onEdit,
+  onPrintPdf,
   getBookingFields,
 }: ViewBookingModalProps) {
   if (!booking) return null;
@@ -191,16 +193,31 @@ export function ViewBookingModal({
           >
             Close
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onEdit(booking);
-            }}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-[#007e3a] hover:bg-[#006830] transition-colors"
-          >
-            Edit Booking
-          </button>
+          <div className="flex items-center gap-2">
+            {onPrintPdf && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onPrintPdf(booking);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Printer className="h-4 w-4" />
+                PDF / Print
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEdit(booking);
+              }}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-white bg-[#007e3a] hover:bg-[#006830] transition-colors"
+            >
+              Edit Booking
+            </button>
+          </div>
         </div>
       </div>
     </div>

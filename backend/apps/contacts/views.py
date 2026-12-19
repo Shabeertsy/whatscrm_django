@@ -380,6 +380,8 @@ class PipelineDetailView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         pipeline.delete()
+        from .utils import increment_pipeline_cache_version
+        increment_pipeline_cache_version(get_tenant_owner(request.user).id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -400,6 +402,8 @@ class PipelineActivateView(APIView):
             pipeline.is_active = True
             pipeline.save(update_fields=['is_active'])
 
+        from .utils import increment_pipeline_cache_version
+        increment_pipeline_cache_version(get_tenant_owner(request.user).id)
         return Response(PipelineSerializer(pipeline).data)
 
 

@@ -54,6 +54,9 @@ export type PermissionKey =
   | 'canAccessSettingsWhatsapp'
   | 'canAccessSettingsProxies'
   | 'canAccessSettingsAi'
+  | 'canAccessSettingsCompany'
+  | 'canAccessSettingsTerms'
+  | 'canAccessSettingsPdf'
   | 'canManageUsers'
   | 'canManageDepartments'
   | 'canManageRolePermissions';

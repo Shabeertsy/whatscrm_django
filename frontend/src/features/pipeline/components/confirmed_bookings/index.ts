@@ -7,3 +7,4 @@ export * from './ConfirmedBookingsTable';
 export * from './ViewBookingModal';
 export * from './EditBookingModal';
 export * from './BookingNoteModal';
+export * from './BookingPdfModal';

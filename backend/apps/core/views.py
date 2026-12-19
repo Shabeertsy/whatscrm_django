@@ -3,18 +3,26 @@ from rest_framework import viewsets
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
 
 ## Django imports
 from django.core.cache import cache
 from django.conf import settings
+from django.http import HttpResponse
 from django.utils import timezone
 from datetime import timedelta
 from django.utils.timesince import timesince
+import re
 
 ## models and sericalizers
-from .models import ProxyURL, UserActiveProxy
-from .serializers import ProxyURLSerializer
+from .models import ProxyURL, UserActiveProxy, CompanyDetails, TermsAndConditions, PDFTemplate
+from .serializers import (
+    ProxyURLSerializer,
+    CompanyDetailsSerializer,
+    TermsAndConditionsSerializer,
+    PDFTemplateSerializer,
+)
 
 
 ## Other apps
@@ -25,7 +33,12 @@ from apps.automation.models import AutomationFlow, FlowExecution, ExecutionStatu
 from apps.contacts.models import Pipeline
 from apps.messaging.models import Message
 from apps.campaigns.models import Campaign
-from apps.core.permissions import RequirePermission, Permission
+from apps.core.permissions import (
+    RequirePermission,
+    RequireSettingsTabPermission,
+    Permission,
+    user_has_permission,
+)
 
 
 ## common
@@ -377,3 +390,204 @@ class DashboardLogsView(APIView):
             })
             
         return Response(logs)
+
+
+class CompanyDetailsAPIView(APIView):
+    permission_classes = [IsAuthenticated, RequireSettingsTabPermission]
+    required_permission = Permission.ACCESS_SETTINGS_COMPANY
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request):
+        details = CompanyDetails.get_for_user(request.user)
+        serializer = CompanyDetailsSerializer(details, context={'request': request})
+        return Response(serializer.data)
+
+    def put(self, request):
+        return self.patch(request)
+
+    def patch(self, request):
+        details = CompanyDetails.get_for_user(request.user)
+        serializer = CompanyDetailsSerializer(
+            details,
+            data=request.data,
+            partial=True,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class TermsAndConditionsViewSet(viewsets.ModelViewSet):
+    serializer_class = TermsAndConditionsSerializer
+    permission_classes = [IsAuthenticated, RequireSettingsTabPermission]
+    required_permission = Permission.ACCESS_SETTINGS_TERMS
+
+    def get_queryset(self):
+        qs = scope_by_owner(TermsAndConditions.objects.all(), self.request.user)
+        category = self.request.query_params.get('category')
+        is_active = self.request.query_params.get('is_active')
+        if category:
+            qs = qs.filter(category=category)
+        if is_active is not None:
+            qs = qs.filter(is_active=is_active.lower() == 'true')
+        return qs
+
+    def _sync_default_flag(self, instance):
+        if instance.is_default:
+            TermsAndConditions.objects.filter(
+                owner=instance.owner,
+                is_default=True,
+            ).exclude(pk=instance.pk).update(is_default=False)
+
+    def perform_create(self, serializer):
+        instance = serializer.save(owner=get_tenant_owner(self.request.user))
+        self._sync_default_flag(instance)
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        self._sync_default_flag(instance)
+        if instance.owner_id:
+            from apps.contacts.utils import increment_pipeline_cache_version
+            increment_pipeline_cache_version(instance.owner_id)
+
+    def perform_destroy(self, instance):
+        owner_id = instance.owner_id
+        super().perform_destroy(instance)
+        if owner_id:
+            from apps.contacts.utils import increment_pipeline_cache_version
+            increment_pipeline_cache_version(owner_id)
+
+
+class DownloadPDFAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _has_pdf_access(self, user) -> bool:
+        if getattr(user, 'is_superuser', False):
+            return True
+        if user_has_permission(user, Permission.ACCESS_CONFIRMED_BOOKINGS):
+            return True
+        if user_has_permission(user, Permission.ACCESS_SETTINGS_PDF):
+            return True
+        if user_has_permission(user, Permission.ACCESS_SETTINGS):
+            return True
+        return False
+
+    def post(self, request):
+        if not self._has_pdf_access(request.user):
+            return Response({"detail": "You do not have permission to download PDFs."}, status=403)
+
+        html_content = request.data.get('html') or ''
+        if not isinstance(html_content, str) or not html_content.strip():
+            return Response({"detail": "HTML content is required."}, status=400)
+
+        title = str(request.data.get('title') or 'Document').strip()[:120]
+        page_size = str(request.data.get('page_size') or 'A4').strip()
+        raw_filename = str(request.data.get('filename') or title or 'document').strip()
+        safe_filename = re.sub(r'[^A-Za-z0-9._-]+', '_', raw_filename)
+        safe_filename = re.sub(r'_+', '_', safe_filename).strip('._-') or 'document'
+        if not safe_filename.lower().endswith('.pdf'):
+            safe_filename = f"{safe_filename}.pdf"
+
+        from apps.core.pdf_utils import render_html_to_pdf_bytes
+        try:
+            pdf_bytes = render_html_to_pdf_bytes(
+                raw_html=html_content,
+                title=title,
+                page_size=page_size,
+            )
+        except Exception as e:
+            logger.exception("Failed to generate PDF: %s", e)
+            return Response({"detail": "Failed to generate PDF."}, status=500)
+
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{safe_filename}"'
+        return response
+
+
+class PDFTemplateViewSet(viewsets.ModelViewSet):
+    serializer_class = PDFTemplateSerializer
+    permission_classes = [IsAuthenticated, RequireSettingsTabPermission]
+    required_permission = Permission.ACCESS_SETTINGS_PDF
+
+    def get_queryset(self):
+        PDFTemplate.ensure_default_for_owner(get_tenant_owner(self.request.user))
+        qs = scope_by_owner(PDFTemplate.objects.select_related('terms_policy').all(), self.request.user)
+        category = self.request.query_params.get('category')
+        is_active = self.request.query_params.get('is_active')
+        if category:
+            qs = qs.filter(category=category)
+        if is_active is not None:
+            qs = qs.filter(is_active=is_active.lower() == 'true')
+        return qs
+
+    def _sync_default_flag(self, instance):
+        if instance.is_default:
+            PDFTemplate.objects.filter(
+                owner=instance.owner,
+                is_default=True,
+            ).exclude(pk=instance.pk).update(is_default=False)
+
+    def perform_create(self, serializer):
+        instance = serializer.save(owner=get_tenant_owner(self.request.user))
+        self._sync_default_flag(instance)
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        self._sync_default_flag(instance)
+        if instance.owner_id:
+            from apps.contacts.utils import increment_pipeline_cache_version
+            increment_pipeline_cache_version(instance.owner_id)
+
+    def perform_destroy(self, instance):
+        owner_id = instance.owner_id
+        super().perform_destroy(instance)
+        if owner_id:
+            from apps.contacts.utils import increment_pipeline_cache_version
+            increment_pipeline_cache_version(owner_id)
+
+
+class DownloadPDFAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _has_pdf_access(self, user) -> bool:
+        if getattr(user, 'is_superuser', False):
+            return True
+        if user_has_permission(user, Permission.ACCESS_CONFIRMED_BOOKINGS):
+            return True
+        if user_has_permission(user, Permission.ACCESS_SETTINGS_PDF):
+            return True
+        if user_has_permission(user, Permission.ACCESS_SETTINGS):
+            return True
+        return False
+
+    def post(self, request):
+        if not self._has_pdf_access(request.user):
+            return Response({"detail": "You do not have permission to download PDFs."}, status=403)
+
+        html_content = request.data.get('html') or ''
+        if not isinstance(html_content, str) or not html_content.strip():
+            return Response({"detail": "HTML content is required."}, status=400)
+
+        title = str(request.data.get('title') or 'Document').strip()[:120]
+        page_size = str(request.data.get('page_size') or 'A4').strip()
+        raw_filename = str(request.data.get('filename') or title or 'document').strip()
+        safe_filename = re.sub(r'[^A-Za-z0-9._-]+', '_', raw_filename)
+        safe_filename = re.sub(r'_+', '_', safe_filename).strip('._-') or 'document'
+        if not safe_filename.lower().endswith('.pdf'):
+            safe_filename = f"{safe_filename}.pdf"
+
+        from apps.core.pdf_utils import render_html_to_pdf_bytes
+        try:
+            pdf_bytes = render_html_to_pdf_bytes(
+                raw_html=html_content,
+                title=title,
+                page_size=page_size,
+            )
+        except Exception as e:
+            logger.exception("Failed to generate PDF: %s", e)
+            return Response({"detail": "Failed to generate PDF."}, status=500)
+
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{safe_filename}"'
+        return response

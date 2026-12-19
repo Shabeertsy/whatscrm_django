@@ -400,6 +400,7 @@ export function useConfirmedBookings(enabled = true) {
 
   return {
     bookings,
+    pipelines,
     filteredBookings: bookings,
     pipelineNames,
     selectedPipeline,

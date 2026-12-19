@@ -77,11 +77,26 @@ class PipelineStageSerializer(serializers.ModelSerializer):
 class PipelineSerializer(serializers.ModelSerializer):
     stages = PipelineStageSerializer(many=True, read_only=True)
     deal_count = serializers.SerializerMethodField()
+    pdf_template_name = serializers.CharField(source='pdf_template.name', read_only=True, default=None)
+    terms_policy_title = serializers.CharField(source='terms_policy.title', read_only=True, default=None)
 
     class Meta:
         model = Pipeline
-        fields = ['id', 'name', 'description', 'is_active', 'auto_create_deals', 'extra_fields', 'stages', 'deal_count', 'created_at']
-        read_only_fields = ['id', 'created_at', 'is_active']
+        fields = [
+            'id', 'name', 'description', 'is_active', 'auto_create_deals',
+            'extra_fields', 'pdf_template', 'pdf_template_name',
+            'terms_policy', 'terms_policy_title',
+            'stages', 'deal_count', 'created_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'is_active', 'pdf_template_name', 'terms_policy_title']
+
+    def to_internal_value(self, data):
+        data = data.copy() if hasattr(data, 'copy') else dict(data)
+        if data.get('pdf_template') == '':
+            data['pdf_template'] = None
+        if data.get('terms_policy') == '':
+            data['terms_policy'] = None
+        return super().to_internal_value(data)
 
     def get_deal_count(self, obj):
         return obj.deals.count()

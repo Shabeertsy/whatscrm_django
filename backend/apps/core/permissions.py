@@ -37,6 +37,9 @@ class Permission(str, Enum):
     ACCESS_SETTINGS_WHATSAPP = "canAccessSettingsWhatsapp"
     ACCESS_SETTINGS_PROXIES = "canAccessSettingsProxies"
     ACCESS_SETTINGS_AI = "canAccessSettingsAi"
+    ACCESS_SETTINGS_COMPANY = "canAccessSettingsCompany"
+    ACCESS_SETTINGS_TERMS = "canAccessSettingsTerms"
+    ACCESS_SETTINGS_PDF = "canAccessSettingsPdf"
     MANAGE_DEPARTMENTS = "canManageDepartments"
     MANAGE_USERS = "canManageUsers"
     MANAGE_ROLE_PERMISSIONS = "canManageRolePermissions"
@@ -101,3 +104,32 @@ class RequirePermission(BasePermission):
             return True
 
         return user_has_permission(request.user, required)
+
+
+class RequireSettingsTabPermission(BasePermission):
+    """
+    Checks a granular settings tab permission and falls back to ACCESS_SETTINGS
+    when the granular key is not yet present in the role's permissions dict.
+    """
+    required_permission = None
+
+    def has_permission(self, request, view):
+        if getattr(request.user, 'is_superuser', False):
+            return True
+
+        required = getattr(view, 'required_permission', self.required_permission)
+        if not required:
+            return True
+
+        if user_has_permission(request.user, required):
+            return True
+
+        department_id = getattr(request.user, 'department_id', None)
+        user_type = getattr(request.user, 'user_type', None)
+        if not department_id or not user_type:
+            return False
+
+        cached = cache.get(f"rbac_{department_id}_{user_type}") or {}
+        if required not in cached:
+            return bool(cached.get(Permission.ACCESS_SETTINGS, False))
+        return False

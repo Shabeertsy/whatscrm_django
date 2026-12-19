@@ -28,6 +28,10 @@ export interface Pipeline {
   is_active: boolean;
   auto_create_deals: boolean;
   extra_fields?: PipelineField[];
+  pdf_template?: string | null;
+  pdf_template_name?: string | null;
+  terms_policy?: string | null;
+  terms_policy_title?: string | null;
   stages: PipelineStage[];
   deal_count: number;
 }
@@ -97,7 +101,13 @@ export const getPipelines = async (): Promise<Pipeline[]> => {
   return res.data;
 };
 
-export const createPipeline = async (data: { name: string; description?: string; extra_fields?: PipelineField[] }): Promise<Pipeline> => {
+export const createPipeline = async (data: {
+  name: string;
+  description?: string;
+  extra_fields?: PipelineField[];
+  pdf_template?: string | null;
+  terms_policy?: string | null;
+}): Promise<Pipeline> => {
   const res = await apiClient.post('/contacts/pipelines/', data);
   return res.data;
 };

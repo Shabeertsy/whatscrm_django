@@ -174,7 +174,13 @@ export function usePipeline() {
     }
   };
 
-  const handleCreatePipeline = async (data: { name: string; description: string; extra_fields?: PipelineField[] }): Promise<boolean> => {
+  const handleCreatePipeline = async (data: {
+    name: string;
+    description: string;
+    extra_fields?: PipelineField[];
+    pdf_template?: string | null;
+    terms_policy?: string | null;
+  }): Promise<boolean> => {
     if (!data.name.trim()) { toast.error("Pipeline name is required"); return false; }
     try {
       const pipeline = await createPipeline(data);

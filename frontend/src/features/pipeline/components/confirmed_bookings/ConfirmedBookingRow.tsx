@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Pencil, Trash2, Loader2, Phone, Smartphone } from 'lucide-react';
+import { Eye, Pencil, Trash2, Loader2, Phone, Smartphone, Printer } from 'lucide-react';
 import { ConfirmedBooking } from '../../api';
 import { ExtraFieldColumn } from './types';
 
@@ -12,6 +12,7 @@ interface ConfirmedBookingRowProps {
   onEdit: (booking: ConfirmedBooking) => void;
   onDelete: (booking: ConfirmedBooking) => void;
   onOpenNote: (booking: ConfirmedBooking) => void;
+  onPrintPdf: (booking: ConfirmedBooking) => void;
 }
 
 
@@ -23,6 +24,7 @@ export function ConfirmedBookingRow({
   onEdit,
   onDelete,
   onOpenNote,
+  onPrintPdf,
 }: ConfirmedBookingRowProps) {
   const stageDeleted = !booking.stage;
   const contactName = booking.contact_name || booking.manual_contact || '';
@@ -144,9 +146,17 @@ export function ConfirmedBookingRow({
         </div>
       </td>
 
-      {/* Actions: View, Edit, Delete */}
+      {/* Actions: PDF, View, Edit, Delete */}
       <td className="px-3.5 xl:px-5 py-2.5 xl:py-3.5 text-right whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => onPrintPdf(booking)}
+            className="inline-flex items-center justify-center h-7 w-7 xl:h-8 xl:w-8 rounded-lg text-slate-400 hover:text-[#007e3a] hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors"
+            title="Invoice / PDF"
+          >
+            <Printer className="h-3.5 w-3.5 xl:h-4 xl:w-4" />
+          </button>
           <button
             type="button"
             onClick={() => onView(booking)}

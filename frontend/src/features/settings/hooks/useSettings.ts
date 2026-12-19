@@ -5,7 +5,7 @@ import type { SettingsTab } from '../types';
 export function useSettings() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabFromUrl = searchParams.get('tab') as SettingsTab;
-  const [activeTab, setActiveTabState] = useState<SettingsTab>(tabFromUrl || 'whatsapp');
+  const [activeTab, setActiveTabState] = useState<SettingsTab>(tabFromUrl || 'company_details');
 
   useEffect(() => {
     const tabParam = searchParams.get('tab') as SettingsTab;

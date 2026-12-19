@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageSquare, Globe, Bot, Building2, MapPin, Users, ShieldCheck, Share2 } from 'lucide-react';
+import { MessageSquare, Globe, Bot, Building2, MapPin, Users, ShieldCheck, Share2, Briefcase, FileText, FileSpreadsheet } from 'lucide-react';
 import type { SettingsTab, TabMeta } from './types';
 import { useSettings } from './hooks/useSettings';
 import { useRouter } from '../../router';
@@ -15,6 +15,9 @@ import { DepartmentsTab } from './components/tabs/DepartmentsTab';
 import { UsersTab } from './components/tabs/UsersTab';
 import { PermissionsTab } from './components/tabs/PermissionsTab';
 import { PropertyShareTab } from './components/tabs/PropertyShareTab';
+import { CompanyDetailsTab } from './components/tabs/CompanyDetailsTab';
+import { TermsConditionsTab } from './components/tabs/TermsConditionsTab';
+import { PDFTemplatesTab } from './components/tabs/PDFTemplatesTab';
 
 
 
@@ -25,6 +28,13 @@ export function Settings() {
   const permissions = getUserPermissions(authState?.user);
 
   const allTabs: (TabMeta & { permitted?: boolean })[] = [
+    {
+      id: 'company_details',
+      label: 'Company Details',
+      subtitle: 'Business profile, branding & contact info',
+      icon: <Briefcase className="h-4 w-4 flex-shrink-0" />,
+      permitted: !!(permissions.canAccessSettingsCompany ?? permissions.canAccessSettings),
+    },
     {
       id: 'whatsapp',
       label: 'WhatsApp Instances',
@@ -74,6 +84,20 @@ export function Settings() {
       icon: <Share2 className="h-4 w-4 flex-shrink-0" />,
       permitted: true,
     },
+    {
+      id: 'terms_conditions',
+      label: 'Terms & Conditions',
+      subtitle: 'Booking policies, legal terms & disclaimers',
+      icon: <FileText className="h-4 w-4 flex-shrink-0" />,
+      permitted: !!(permissions.canAccessSettingsTerms ?? permissions.canAccessSettings),
+    },
+    {
+      id: 'pdf_templates',
+      label: 'PDF Templates',
+      subtitle: 'Order forms, booking vouchers & print layouts',
+      icon: <FileSpreadsheet className="h-4 w-4 flex-shrink-0" />,
+      permitted: !!(permissions.canAccessSettingsPdf ?? permissions.canAccessSettings),
+    },
   ];
 
   const tabs = allTabs.filter((t) => t.permitted) as TabMeta[];
@@ -89,7 +113,7 @@ export function Settings() {
   }, [tabs, activeTab, setActiveTab, navigate]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-10">
+    <div className="space-y-6 max-w-[1440px] mx-auto pb-10">
       {/* Top Header */}
       <SettingsHeader />
 
@@ -108,6 +132,9 @@ export function Settings() {
           {activeTab === 'users' && <UsersTab />}
           {activeTab === 'permissions' && <PermissionsTab />}
           {activeTab === 'property_share' && <PropertyShareTab />}
+          {activeTab === 'company_details' && <CompanyDetailsTab />}
+          {activeTab === 'terms_conditions' && <TermsConditionsTab />}
+          {activeTab === 'pdf_templates' && <PDFTemplatesTab />}
         </div>
       </div>
     </div>

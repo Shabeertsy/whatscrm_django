@@ -16,6 +16,7 @@ interface ConfirmedBookingsTableProps {
   onEdit: (booking: ConfirmedBooking) => void;
   onDelete: (booking: ConfirmedBooking) => void;
   onOpenNote: (booking: ConfirmedBooking) => void;
+  onPrintPdf: (booking: ConfirmedBooking) => void;
 
   // Pagination props
   page?: number;
@@ -36,6 +37,7 @@ export function ConfirmedBookingsTable({
   onEdit,
   onDelete,
   onOpenNote,
+  onPrintPdf,
   page,
   pageSize = 10,
   totalPages = 1,
@@ -101,6 +103,7 @@ export function ConfirmedBookingsTable({
                   onEdit={onEdit}
                   onDelete={onDelete}
                   onOpenNote={onOpenNote}
+                  onPrintPdf={onPrintPdf}
                 />
               ))
             )}

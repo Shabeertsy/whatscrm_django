@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { X, Zap, Trash2, Plus, Edit2, Check, Tag, ArrowLeft, Layers } from "lucide-react";
 import { Pipeline, PipelineField } from "../api";
 import { PipelineFieldsEditor } from "./PipelineFieldsEditor";
+import { PipelineLinkSelect } from "./PipelineLinkSelect";
+import { coreApi, PDFTemplate, TermsAndConditions } from "../../../api/core";
 
 
 
@@ -27,12 +29,30 @@ export function ManagePipelinesModal({
   const [editingPipeline, setEditingPipeline] = useState<Pipeline | null>(null);
   const [editForm, setEditForm] = useState({ name: "", description: "" });
   const [editFields, setEditFields] = useState<PipelineField[]>([]);
+  const [editPdfTemplate, setEditPdfTemplate] = useState<string>("");
+  const [editTermsPolicy, setEditTermsPolicy] = useState<string>("");
+  const [pdfTemplates, setPdfTemplates] = useState<PDFTemplate[]>([]);
+  const [termsList, setTermsList] = useState<TermsAndConditions[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    Promise.all([
+      coreApi.listPDFTemplates().catch(() => ({ data: [] })),
+      coreApi.listTerms().catch(() => ({ data: [] })),
+    ]).then(([tplRes, termsRes]) => {
+      const tpls = Array.isArray(tplRes.data) ? tplRes.data : (tplRes.data as any)?.results || [];
+      const terms = Array.isArray(termsRes.data) ? termsRes.data : (termsRes.data as any)?.results || [];
+      setPdfTemplates(tpls.filter((t: PDFTemplate) => t.is_active));
+      setTermsList(terms.filter((t: TermsAndConditions) => t.is_active));
+    });
+  }, []);
 
   const startEditing = (p: Pipeline) => {
     setEditingPipeline(p);
     setEditForm({ name: p.name, description: p.description || "" });
     setEditFields(p.extra_fields ? [...p.extra_fields] : []);
+    setEditPdfTemplate(p.pdf_template || "");
+    setEditTermsPolicy(p.terms_policy || "");
   };
 
   const hasInitializedRef = React.useRef(false);
@@ -57,6 +77,8 @@ export function ManagePipelinesModal({
         name: editForm.name.trim(),
         description: editForm.description.trim(),
         extra_fields: editFields,
+        pdf_template: editPdfTemplate || null,
+        terms_policy: editTermsPolicy || null,
       });
       if (ok) {
         setEditingPipeline(null);
@@ -68,7 +90,7 @@ export function ManagePipelinesModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150">
+      <div className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full ${editingPipeline ? "max-w-5xl" : "max-w-3xl"} overflow-hidden flex flex-col max-h-[90vh] border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150 transition-all`}>
 
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-shrink-0">
@@ -109,42 +131,93 @@ export function ManagePipelinesModal({
 
         {/* Modal Content */}
         {editingPipeline ? (
-          /* ── Dedicated Edit View ── */
-          <div className="flex-1 overflow-y-auto min-h-0 p-6 space-y-5">
-            {/* Pipeline Name */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                Pipeline Name *
-              </label>
-              <input
-                type="text"
-                value={editForm.name}
-                onChange={e => setEditForm({ ...editForm, name: e.target.value })}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:border-[#007e3a] focus:ring-1 focus:ring-[#007e3a]"
-                placeholder="e.g. WhatsApp Bookings"
-                autoFocus
-              />
-            </div>
+          /* ── Dedicated 2-Column Edit View ── */
+          <div className="flex-1 overflow-y-auto min-h-0 p-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Pipeline Details + PDF & Terms */}
+              <div className="lg:col-span-5 space-y-5">
+                {/* Pipeline Name */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                    Pipeline Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.name}
+                    onChange={e => setEditForm({ ...editForm, name: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:border-[#007e3a] focus:ring-1 focus:ring-[#007e3a]"
+                    autoFocus
+                  />
+                </div>
 
-            {/* Description */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                Description
-              </label>
-              <textarea
-                value={editForm.description}
-                onChange={e => setEditForm({ ...editForm, description: e.target.value })}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#007e3a] focus:ring-1 focus:ring-[#007e3a] min-h-[64px]"
-                placeholder="Optional description of this pipeline's purpose"
-              />
-            </div>
+                {/* Description */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                    Description
+                  </label>
+                  <textarea
+                    value={editForm.description}
+                    onChange={e => setEditForm({ ...editForm, description: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#007e3a] focus:ring-1 focus:ring-[#007e3a] min-h-[84px]"
+                  />
+                </div>
 
-            {/* Custom Deal Fields Section */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-              <PipelineFieldsEditor
-                fields={editFields}
-                onChange={setEditFields}
-              />
+                {/* PDF Template & Terms Linking */}
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                      Confirmed Booking PDF &amp; Terms
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Choose which invoice template and terms policy this pipeline uses.
+                    </p>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        PDF Template
+                      </label>
+                      <PipelineLinkSelect
+                        value={editPdfTemplate}
+                        onChange={setEditPdfTemplate}
+                        placeholder="Use Default PDF Template"
+                        openDirection="up"
+                        options={pdfTemplates.map((t) => ({
+                          value: t.id,
+                          label: t.name,
+                          sublabel: t.category_display,
+                          badge: t.is_default ? "Default" : undefined,
+                        }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Terms &amp; Conditions
+                      </label>
+                      <PipelineLinkSelect
+                        value={editTermsPolicy}
+                        onChange={setEditTermsPolicy}
+                        placeholder="Use Template / Default Terms"
+                        openDirection="up"
+                        options={termsList.map((t) => ({
+                          value: t.id,
+                          label: t.title,
+                          sublabel: t.category_display,
+                          badge: t.is_default ? "Default" : undefined,
+                        }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Custom Deal Fields */}
+              <div className="lg:col-span-7 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-6">
+                <PipelineFieldsEditor
+                  fields={editFields}
+                  onChange={setEditFields}
+                />
+              </div>
             </div>
           </div>
         ) : (
@@ -202,6 +275,22 @@ export function ManagePipelinesModal({
                         <Tag className="h-3 w-3" />
                         {p.extra_fields?.length || 0} custom fields
                       </button>
+                      {p.pdf_template_name && (
+                        <>
+                          <span>·</span>
+                          <span className="text-slate-600 dark:text-slate-300 font-medium">
+                            PDF: {p.pdf_template_name}
+                          </span>
+                        </>
+                      )}
+                      {p.terms_policy_title && (
+                        <>
+                          <span>·</span>
+                          <span className="text-slate-600 dark:text-slate-300 font-medium">
+                            Terms: {p.terms_policy_title}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 

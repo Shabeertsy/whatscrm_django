@@ -13,6 +13,7 @@ from .views import CallHistoryDetailView, CallHistoryListCreateView
 urlpatterns = [
     path("call-history/", CallHistoryListCreateView.as_view(), name="call-history-list-create"),
     path("call-history/<uuid:pk>/", CallHistoryDetailView.as_view(), name="call-history-detail"),
+   
     # AI Voice Calling Agent (Plivo + Sarvam)
     path("ai-calls/", AICallListView.as_view(), name="ai-call-list"),
     path("ai-calls/trigger/", AICallTriggerView.as_view(), name="ai-call-trigger"),

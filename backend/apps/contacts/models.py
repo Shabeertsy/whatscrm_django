@@ -78,6 +78,20 @@ class Pipeline(BaseModel):
         blank=True,
         help_text='[{"key":"check_in","label":"Check-in Date","type":"date","required":false}]'
     )
+    pdf_template = models.ForeignKey(
+        'core.PDFTemplate',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pipelines'
+    )
+    terms_policy = models.ForeignKey(
+        'core.TermsAndConditions',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pipelines'
+    )
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
