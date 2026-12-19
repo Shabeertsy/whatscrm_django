@@ -459,52 +459,6 @@ class TermsAndConditionsViewSet(viewsets.ModelViewSet):
             increment_pipeline_cache_version(owner_id)
 
 
-class DownloadPDFAPIView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def _has_pdf_access(self, user) -> bool:
-        if getattr(user, 'is_superuser', False):
-            return True
-        if user_has_permission(user, Permission.ACCESS_CONFIRMED_BOOKINGS):
-            return True
-        if user_has_permission(user, Permission.ACCESS_SETTINGS_PDF):
-            return True
-        if user_has_permission(user, Permission.ACCESS_SETTINGS):
-            return True
-        return False
-
-    def post(self, request):
-        if not self._has_pdf_access(request.user):
-            return Response({"detail": "You do not have permission to download PDFs."}, status=403)
-
-        html_content = request.data.get('html') or ''
-        if not isinstance(html_content, str) or not html_content.strip():
-            return Response({"detail": "HTML content is required."}, status=400)
-
-        title = str(request.data.get('title') or 'Document').strip()[:120]
-        page_size = str(request.data.get('page_size') or 'A4').strip()
-        raw_filename = str(request.data.get('filename') or title or 'document').strip()
-        safe_filename = re.sub(r'[^A-Za-z0-9._-]+', '_', raw_filename)
-        safe_filename = re.sub(r'_+', '_', safe_filename).strip('._-') or 'document'
-        if not safe_filename.lower().endswith('.pdf'):
-            safe_filename = f"{safe_filename}.pdf"
-
-        from apps.core.pdf_utils import render_html_to_pdf_bytes
-        try:
-            pdf_bytes = render_html_to_pdf_bytes(
-                raw_html=html_content,
-                title=title,
-                page_size=page_size,
-            )
-        except Exception as e:
-            logger.exception("Failed to generate PDF: %s", e)
-            return Response({"detail": "Failed to generate PDF."}, status=500)
-
-        response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="{safe_filename}"'
-        return response
-
-
 class PDFTemplateViewSet(viewsets.ModelViewSet):
     serializer_class = PDFTemplateSerializer
     permission_classes = [IsAuthenticated, RequireSettingsTabPermission]
@@ -548,46 +502,75 @@ class PDFTemplateViewSet(viewsets.ModelViewSet):
 
 
 class DownloadPDFAPIView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def _has_pdf_access(self, user) -> bool:
-        if getattr(user, 'is_superuser', False):
-            return True
-        if user_has_permission(user, Permission.ACCESS_CONFIRMED_BOOKINGS):
-            return True
-        if user_has_permission(user, Permission.ACCESS_SETTINGS_PDF):
-            return True
-        if user_has_permission(user, Permission.ACCESS_SETTINGS):
-            return True
-        return False
+    permission_classes = [IsAuthenticated, RequirePermission]
+    required_permission = Permission.ACCESS_CONFIRMED_BOOKINGS
 
     def post(self, request):
-        if not self._has_pdf_access(request.user):
-            return Response({"detail": "You do not have permission to download PDFs."}, status=403)
+        booking_id = request.data.get('booking_id')
+        if not booking_id:
+            return Response({"detail": "booking_id is required."}, status=400)
 
-        html_content = request.data.get('html') or ''
-        if not isinstance(html_content, str) or not html_content.strip():
-            return Response({"detail": "HTML content is required."}, status=400)
+        from apps.contacts.models import ConfirmedBooking
+        from apps.contacts.scope import scope_confirmed_bookings_qs
+        from apps.core.pdf_utils import generate_booking_pdf
 
-        title = str(request.data.get('title') or 'Document').strip()[:120]
-        page_size = str(request.data.get('page_size') or 'A4').strip()
-        raw_filename = str(request.data.get('filename') or title or 'document').strip()
-        safe_filename = re.sub(r'[^A-Za-z0-9._-]+', '_', raw_filename)
-        safe_filename = re.sub(r'_+', '_', safe_filename).strip('._-') or 'document'
-        if not safe_filename.lower().endswith('.pdf'):
-            safe_filename = f"{safe_filename}.pdf"
-
-        from apps.core.pdf_utils import render_html_to_pdf_bytes
         try:
-            pdf_bytes = render_html_to_pdf_bytes(
-                raw_html=html_content,
-                title=title,
-                page_size=page_size,
+            booking = (
+                scope_confirmed_bookings_qs(
+                    ConfirmedBooking.objects.select_related(
+                        'pipeline', 'pipeline__pdf_template', 'pipeline__terms_policy',
+                        'stage', 'deal', 'contact', 'owner'
+                    ).prefetch_related('pipeline__stages'),
+                    request.user,
+                )
+                .get(pk=booking_id)
+            )
+        except (ConfirmedBooking.DoesNotExist, ValueError, TypeError):
+            return Response({"detail": "Confirmed booking not found."}, status=404)
+
+        template = None
+        template_id = request.data.get('template_id')
+        if template_id:
+            try:
+                template = scope_by_owner(
+                    PDFTemplate.objects.filter(is_active=True), request.user
+                ).get(pk=template_id)
+            except (PDFTemplate.DoesNotExist, ValueError, TypeError):
+                return Response({"detail": "PDF template not found."}, status=404)
+
+        terms_policy = None
+        terms_id = request.data.get('terms_id')
+        if terms_id:
+            try:
+                terms_policy = scope_by_owner(
+                    TermsAndConditions.objects.filter(is_active=True), request.user
+                ).get(pk=terms_id)
+            except (TermsAndConditions.DoesNotExist, ValueError, TypeError):
+                return Response({"detail": "Terms & conditions policy not found."}, status=404)
+
+        page_size = request.data.get('page_size')
+        if page_size not in (None, '', 'A4', 'Letter'):
+            page_size = None
+
+        tz_offset = request.data.get('tz_offset')
+        try:
+            tz_offset_int = int(tz_offset) if tz_offset is not None else None
+        except (TypeError, ValueError):
+            tz_offset_int = None
+
+        try:
+            pdf_bytes, filename = generate_booking_pdf(
+                booking=booking,
+                template=template,
+                terms_policy=terms_policy,
+                page_size=page_size or None,
+                tz_offset_minutes=tz_offset_int,
             )
         except Exception as e:
-            logger.exception("Failed to generate PDF: %s", e)
+            logger.exception("Failed to generate PDF for booking %s: %s", booking_id, e)
             return Response({"detail": "Failed to generate PDF."}, status=500)
 
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="{safe_filename}"'
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        response['Access-Control-Expose-Headers'] = 'Content-Disposition'
         return response

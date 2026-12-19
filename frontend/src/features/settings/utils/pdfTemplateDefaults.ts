@@ -466,28 +466,40 @@ export function renderPdfTemplateHtml(opts: RenderPdfPreviewOptions): string {
   return sanitizePdfHtml(output);
 }
 
-export async function downloadPdfDocument(
-  renderedHtml: string,
-  title: string,
-  pageSize: PDFPageSize = 'A4',
-  filename?: string
-): Promise<void> {
+export async function downloadPdfDocument(options: {
+  bookingId: string;
+  templateId?: string | null;
+  termsId?: string | null;
+  pageSize?: PDFPageSize;
+  fallbackFilename?: string;
+}): Promise<void> {
   const response = await coreApi.downloadPDF({
-    html: renderedHtml,
-    title,
-    page_size: pageSize,
-    filename: filename || title,
+    booking_id: options.bookingId,
+    template_id: options.templateId || undefined,
+    terms_id: options.termsId || undefined,
+    page_size: options.pageSize || 'A4',
+    tz_offset: -new Date().getTimezoneOffset(),
   });
-  const blob = new Blob([response.data], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  const safeName =
-    (filename || title || 'document')
+
+  const contentDisposition =
+    (response.headers?.['content-disposition'] as string | undefined) || '';
+  const match = contentDisposition.match(/filename="?([^"]+)"?/i);
+  const serverFilename = match?.[1]?.trim();
+
+  const rawFallback =
+    (options.fallbackFilename || 'document')
       .replace(/[^A-Za-z0-9._-]+/g, '_')
       .replace(/_+/g, '_')
       .replace(/^[_.-]+|[_.-]+$/g, '') || 'document';
+  const finalFilename =
+    serverFilename ||
+    (rawFallback.toLowerCase().endsWith('.pdf') ? rawFallback : `${rawFallback}.pdf`);
+
+  const blob = new Blob([response.data], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
   a.href = url;
-  a.download = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
+  a.download = finalFilename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

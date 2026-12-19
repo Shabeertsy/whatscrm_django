@@ -1,12 +1,14 @@
 import io
 import re
 import zlib
+from datetime import timedelta
 from html import escape, unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from django.conf import settings
+from django.utils import timezone
 
 
 ALLOWED_TAGS = {
@@ -83,8 +85,13 @@ class _SafePdfHtmlParser(HTMLParser):
                     cleaned_attrs.append(f'href="{escape(val_str, quote=True)}"')
                 continue
             if name_l in ALLOWED_ATTRS:
-                if name_l == "style" and re.search(r"url\s*\(|expression\s*\(", val_str, re.IGNORECASE):
-                    continue
+                if name_l == "style":
+                    if re.search(
+                        r"url\s*\(|expression\s*\(|@import|behavior\s*:|-moz-binding|position\s*:\s*(fixed|absolute)",
+                        val_str,
+                        re.IGNORECASE,
+                    ):
+                        continue
                 cleaned_attrs.append(f'{name_l}="{escape(val_str, quote=True)}"')
 
         attr_str = (" " + " ".join(cleaned_attrs)) if cleaned_attrs else ""
@@ -121,6 +128,407 @@ def sanitize_pdf_html(raw_html: str) -> str:
     parser.feed(raw_html or "")
     parser.close()
     return "".join(parser.out)
+
+
+_CURRENCY_SYMBOLS = {
+    "INR": "₹",
+    "USD": "$",
+    "EUR": "€",
+    "GBP": "£",
+    "AED": "AED ",
+    "SAR": "SAR ",
+    "SGD": "S$",
+    "AUD": "A$",
+}
+
+_DEFAULT_STANDARD_KEYS = ["contact_name", "contact_phone", "deal_name", "booking_value"]
+
+_STANDARD_FIELD_LABELS = {
+    "contact_name": "Name of Party",
+    "contact_phone": "Phone Number",
+    "deal_name": "Booking / Deal",
+    "booking_value": "Total Amount",
+    "pipeline_name": "Pipeline",
+    "stage_title": "Stage",
+    "confirmed_date": "Confirmed Date",
+    "booking_note": "Notes",
+}
+
+_FALLBACK_TERMS_HTML = """
+<p><strong>Payment Terms</strong></p>
+<p>All invoices are due within <strong>15 days</strong> of the billing date unless otherwise stated in the agreement. Late payments may incur an additional charge on the outstanding amount.</p>
+<p><strong>Mode of Payment</strong></p>
+<p>Payments can be made via <strong>bank transfer, UPI, or cheque</strong>. Please include the order/invoice reference number for faster processing.</p>
+<p><strong>Taxes</strong></p>
+<p>All applicable taxes, including <strong>GST</strong>, will be charged as per government regulations.</p>
+<p><strong>Refunds &amp; Adjustments</strong></p>
+<p>Refunds (if applicable) will be processed within 10 business days after verification and approval.</p>
+"""
+
+
+def normalize_terms_html(content: str) -> str:
+    """Convert plain-text terms to <p> blocks or sanitize rich HTML terms."""
+    trimmed = (content or "").strip()
+    if not trimmed:
+        return ""
+    if re.search(r"<[a-z][\s\S]*>", trimmed, re.IGNORECASE):
+        return sanitize_pdf_html(trimmed)
+    paragraphs = re.split(r"\n{2,}", trimmed)
+    parts: list[str] = []
+    for p in paragraphs:
+        escaped = escape(p, quote=False).replace("\n", "<br />")
+        parts.append(f"<p>{escaped}</p>")
+    return "".join(parts)
+
+
+def _format_currency(value, currency_code: str = "INR") -> str:
+    try:
+        num = float(value or 0)
+    except (TypeError, ValueError):
+        num = 0.0
+    symbol = _CURRENCY_SYMBOLS.get(currency_code or "INR", f"{currency_code} ")
+    return f"{symbol}{num:,.2f}"
+
+
+def _format_extra_value(raw_val) -> str:
+    if raw_val is None:
+        return ""
+    if isinstance(raw_val, dict):
+        return str(
+            raw_val.get("name")
+            or raw_val.get("label")
+            or raw_val.get("username")
+            or raw_val.get("title")
+            or raw_val
+        )
+    return str(raw_val)
+
+
+def _format_company_address(company) -> str:
+    if not company:
+        return "Company Address"
+    parts = [
+        (getattr(company, "address_line_1", "") or "").strip(),
+        (getattr(company, "address_line_2", "") or "").strip(),
+        (getattr(company, "city", "") or "").strip(),
+        (getattr(company, "state", "") or "").strip(),
+        (getattr(company, "country", "") or "").strip(),
+    ]
+    non_empty = [p for p in parts if p]
+    return ", ".join(non_empty) if non_empty else "Company Address"
+
+
+def _collect_booking_extra_fields(pipeline, booking) -> list[dict]:
+    fields_map: dict[str, dict] = {}
+    if pipeline is not None:
+        for f in (pipeline.extra_fields or []):
+            if isinstance(f, dict) and f.get("key") and f["key"] not in fields_map:
+                fields_map[f["key"]] = f
+        for stage in pipeline.stages.all():
+            for f in (stage.extra_fields or []):
+                if isinstance(f, dict) and f.get("key") and f["key"] not in fields_map:
+                    fields_map[f["key"]] = f
+    if booking is not None and isinstance(booking.extra_data, dict):
+        for k in booking.extra_data.keys():
+            if not str(k).startswith("_") and k not in fields_map:
+                pretty = str(k).replace("_", " ").title()
+                fields_map[k] = {"key": k, "label": pretty, "type": "text"}
+    return list(fields_map.values())
+
+
+def resolve_booking_pdf_context(booking, template=None, terms_policy=None, company=None):
+    """
+    Assemble authoritative tenant CompanyDetails, PDFTemplate, and TermsAndConditions
+    for a ConfirmedBooking. Reusable from API views, background tasks, and emails.
+    """
+    from apps.core.models import CompanyDetails, PDFTemplate, TermsAndConditions
+
+    owner = booking.owner
+    pipeline = booking.pipeline
+
+    if company is None:
+        company = CompanyDetails.get_for_user(owner)
+
+    if template is None:
+        if pipeline is not None and pipeline.pdf_template and pipeline.pdf_template.is_active:
+            template = pipeline.pdf_template
+        else:
+            PDFTemplate.ensure_default_for_owner(owner)
+            qs = PDFTemplate.objects.filter(is_active=True)
+            qs = qs.filter(owner=owner) if owner is not None else qs.filter(owner__isnull=True)
+            template = qs.filter(is_default=True).first() or qs.first()
+
+    if terms_policy is None:
+        if pipeline is not None and pipeline.terms_policy and pipeline.terms_policy.is_active:
+            terms_policy = pipeline.terms_policy
+        elif template is not None and template.terms_policy and template.terms_policy.is_active:
+            terms_policy = template.terms_policy
+        else:
+            t_qs = TermsAndConditions.objects.filter(is_active=True)
+            t_qs = t_qs.filter(owner=owner) if owner is not None else t_qs.filter(owner__isnull=True)
+            terms_policy = t_qs.filter(is_default=True).first() or t_qs.first()
+
+    return company, template, terms_policy
+
+
+def render_booking_pdf_html(booking, template=None, terms_policy=None, company=None) -> tuple[str, object, object]:
+    """
+    Authoritatively assemble booking, pipeline, company, and terms data into sanitized HTML.
+    """
+    from apps.core.models import DEFAULT_ORDER_FORM_HTML
+
+    company, template, terms_policy = resolve_booking_pdf_context(
+        booking, template=template, terms_policy=terms_policy, company=company
+    )
+    pipeline = booking.pipeline
+
+    raw_accent = (getattr(template, "accent_color", "") or "#8B1E1E").strip()
+    accent_color = raw_accent if re.match(r"^#[0-9a-fA-F]{3,8}$", raw_accent) else "#8B1E1E"
+
+    company_name = (getattr(company, "company_name", "") or "").strip() or "Company Name"
+    company_address = _format_company_address(company)
+    company_phone = (
+        (getattr(company, "phone", "") or "").strip()
+        or (getattr(company, "whatsapp_number", "") or "").strip()
+        or "+91 00000 00000"
+    )
+    currency = (getattr(company, "currency", "") or "INR").strip() or "INR"
+
+    footer_motto = (
+        (getattr(template, "footer_motto", "") or "").strip()
+        or (getattr(company, "tagline", "") or "").strip()
+    )
+
+    show_logo = getattr(template, "show_logo", True)
+    logo_block = ""
+    if show_logo:
+        logo_url = None
+        if company and getattr(company, "logo", None):
+            try:
+                logo_url = company.logo.url
+            except Exception:
+                logo_url = None
+        resolved_logo = _resolve_media_file_uri(logo_url) if logo_url else None
+        if resolved_logo:
+            logo_block = (
+                f'<img src="{escape(resolved_logo, quote=True)}" '
+                f'alt="{escape(company_name, quote=True)}" '
+                f'style="max-height: 64px; max-width: 130px; object-fit: contain; display: block;" />'
+            )
+        else:
+            logo_block = (
+                '<div style="width: 110px; height: 56px; border: 1px dashed #9ca3af; '
+                'display: flex; align-items: center; justify-content: center; '
+                'font-size: 10px; color: #6b7280;">LOGO</div>'
+            )
+
+    show_signatures = getattr(template, "show_signatures", True)
+    signatures_block = ""
+    if show_signatures:
+        signatures_block = (
+            '<table style="width: 100%; border-collapse: collapse; margin-top: 24px; margin-bottom: 10px; font-size: 11.5px;">'
+            "<tr>"
+            '<td style="width: 50%; text-align: center; vertical-align: bottom; padding-right: 24px;">'
+            '<div style="border-bottom: 1px solid #1f2937; width: 82%; margin: 28px auto 6px auto;"></div>'
+            "<div>Booked By (Name &amp; Signature)</div>"
+            "</td>"
+            '<td style="width: 50%; text-align: center; vertical-align: bottom; padding-left: 24px;">'
+            f'<div style="font-weight: 700; margin-bottom: 24px;">For {escape(company_name)}</div>'
+            '<div style="border-bottom: 1px solid #1f2937; width: 82%; margin: 0 auto 6px auto;"></div>'
+            "<div>Authorized Signature</div>"
+            "</td>"
+            "</tr>"
+            "</table>"
+        )
+
+    terms_html = (
+        normalize_terms_html(terms_policy.content)
+        if terms_policy and (terms_policy.content or "").strip()
+        else _FALLBACK_TERMS_HTML
+    )
+
+    confirmed_dt = timezone.localtime(booking.confirmed_at) if booking.confirmed_at else timezone.localtime()
+    order_date = confirmed_dt.strftime("%d/%m/%Y")
+    order_number = str(booking.id)[:8].upper()
+
+    manual_contact = booking.deal.manual_contact if booking.deal_id and booking.deal else ""
+    contact_name = (
+        (booking.contact_name or "").strip()
+        or (manual_contact or "").strip()
+        or (booking.deal_name or "").strip()
+        or "—"
+    )
+    contact_phone = (booking.contact_phone or "").strip() or "—"
+    deal_name = (booking.deal_name or "").strip() or "—"
+    booking_value = _format_currency(booking.value, currency)
+    pipeline_name = (
+        (booking.pipeline_name or "").strip()
+        or (pipeline.name if pipeline else "")
+        or "Default Pipeline"
+    )
+    stage_title = (booking.stage_title or "").strip() or "Confirmed"
+    booking_note = (booking.note or "").strip() or "—"
+
+    standard_values = {
+        "contact_name": contact_name,
+        "contact_phone": contact_phone,
+        "deal_name": deal_name,
+        "booking_value": booking_value,
+        "pipeline_name": pipeline_name,
+        "stage_title": stage_title,
+        "confirmed_date": order_date,
+        "booking_note": booking_note,
+    }
+
+    extra_fields = _collect_booking_extra_fields(pipeline, booking)
+    extra_labels = {f["key"]: (f.get("label") or f["key"]) for f in extra_fields}
+    extra_values: dict[str, str] = {}
+    extra_data = booking.extra_data if isinstance(booking.extra_data, dict) else {}
+    for f in extra_fields:
+        val = _format_extra_value(extra_data.get(f["key"]))
+        extra_values[f["key"]] = val.strip() if val.strip() else "—"
+
+    available_keys = set(_STANDARD_FIELD_LABELS.keys()) | {f"extra.{k}" for k in extra_labels.keys()}
+
+    pipeline_id_str = str(pipeline.id) if pipeline else (str(booking.pipeline_id) if booking.pipeline_id else None)
+    per_pipeline_cfg = None
+    if template and isinstance(getattr(template, "pipeline_field_configs", None), dict) and pipeline_id_str:
+        cfg = template.pipeline_field_configs.get(pipeline_id_str)
+        if isinstance(cfg, list) and len(cfg) > 0:
+            per_pipeline_cfg = cfg
+
+    visible_cfg = per_pipeline_cfg or (
+        template.visible_fields if template and isinstance(template.visible_fields, list) and len(template.visible_fields) > 0 else None
+    )
+
+    if visible_cfg:
+        keys_to_render = [k for k in visible_cfg if k in available_keys]
+    else:
+        keys_to_render = list(_DEFAULT_STANDARD_KEYS) + [f"extra.{f['key']}" for f in extra_fields]
+        if (booking.note or "").strip():
+            keys_to_render.append("booking_note")
+
+    rows_html_parts: list[str] = []
+    for key in keys_to_render:
+        if key.startswith("extra."):
+            ekey = key[6:]
+            label = extra_labels.get(ekey, ekey)
+            val = extra_values.get(ekey, "—")
+        else:
+            label = _STANDARD_FIELD_LABELS.get(key, key)
+            val = standard_values.get(key, "—")
+        rows_html_parts.append(
+            "<tr>"
+            f'<td style="width: 44%; border: 1px solid #1f2937; padding: 6px 8px; font-weight: 700;">{escape(label)}</td>'
+            f'<td style="width: 56%; border: 1px solid #1f2937; padding: 6px 8px;">{escape(val)}</td>'
+            "</tr>"
+        )
+
+    booking_details_table = (
+        '<table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px;">'
+        + "\n".join(rows_html_parts)
+        + "</table>"
+    )
+
+    document_title = (getattr(template, "document_title", "") or "").strip() or "INVOICE"
+
+    replacements = {
+        "{{booking_details_table}}": booking_details_table,
+        "{{company_logo_block}}": logo_block,
+        "{{company_name}}": escape(company_name),
+        "{{company_address}}": escape(company_address),
+        "{{company_phone}}": escape(company_phone),
+        "{{accent_color}}": accent_color,
+        "{{document_title}}": escape(document_title),
+        "{{order_number}}": escape(order_number),
+        "{{order_date}}": escape(order_date),
+        "{{party_name}}": escape(contact_name),
+        "{{party_phone}}": escape(contact_phone),
+        "{{contact_name}}": escape(contact_name),
+        "{{contact_phone}}": escape(contact_phone),
+        "{{deal_name}}": escape(deal_name),
+        "{{booking_value}}": escape(booking_value),
+        "{{pipeline_name}}": escape(pipeline_name),
+        "{{stage_title}}": escape(stage_title),
+        "{{confirmed_date}}": escape(order_date),
+        "{{booking_note}}": escape(booking_note),
+        "{{terms_and_conditions}}": terms_html,
+        "{{signatures_block}}": signatures_block,
+        "{{footer_motto}}": escape(footer_motto),
+    }
+    for ekey, eval_str in extra_values.items():
+        replacements[f"{{{{extra.{ekey}}}}}"] = escape(eval_str)
+
+    output = (getattr(template, "html_template", "") or "").strip() or DEFAULT_ORDER_FORM_HTML
+    if "{{booking_details_table}}" not in output and "{{vehicle_capacity}}" in output:
+        output = re.sub(
+            r"<!--\s*Order Details Table\s*-->[\s\S]*?</table>",
+            "{{booking_details_table}}",
+            output,
+            flags=re.IGNORECASE,
+        )
+        if "{{booking_details_table}}" not in output:
+            output = re.sub(
+                r"<table[^>]*>[\s\S]*?\{\{vehicle_capacity\}\}[\s\S]*?</table>",
+                "{{booking_details_table}}",
+                output,
+                flags=re.IGNORECASE,
+            )
+
+    for token, value in replacements.items():
+        output = output.replace(token, value)
+    output = re.sub(r"\{\{extra\.[^}]+\}\}", "—", output)
+
+    return sanitize_pdf_html(output), template, company
+
+
+def build_booking_pdf_filename(booking, template=None, tz_offset_minutes: int | None = None) -> str:
+    doc_type = (getattr(template, "document_title", "") or "Invoice").strip()
+    manual_contact = booking.deal.manual_contact if booking.deal_id and booking.deal else ""
+    contact_label = (
+        (booking.contact_name or "").strip()
+        or (manual_contact or "").strip()
+        or (booking.contact_phone or "").strip()
+        or (booking.deal_name or "").strip()
+        or "Booking"
+    )
+    now_dt = timezone.now()
+    if tz_offset_minutes is not None:
+        clamped = max(-840, min(840, int(tz_offset_minutes)))
+        now_dt = now_dt + timedelta(minutes=clamped)
+    else:
+        now_dt = timezone.localtime(now_dt)
+
+    readable_dt = now_dt.strftime("%d-%b-%Y_%I-%M_%p")
+    raw_name = f"{doc_type}_{contact_label}_{readable_dt}"
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)
+    safe_name = re.sub(r"_+", "_", safe_name).strip("._-") or "document"
+    return f"{safe_name}.pdf"
+
+
+def generate_booking_pdf(
+    booking,
+    template=None,
+    terms_policy=None,
+    company=None,
+    page_size: str | None = None,
+    tz_offset_minutes: int | None = None,
+) -> tuple[bytes, str]:
+    """
+    Generate PDF bytes and sanitized filename for a ConfirmedBooking from trusted DB state.
+    """
+    rendered_html, resolved_template, _ = render_booking_pdf_html(
+        booking, template=template, terms_policy=terms_policy, company=company
+    )
+    doc_title = (getattr(resolved_template, "document_title", "") or "Invoice").strip()
+    effective_page_size = page_size or getattr(resolved_template, "page_size", "A4") or "A4"
+    filename = build_booking_pdf_filename(booking, resolved_template, tz_offset_minutes=tz_offset_minutes)
+    pdf_bytes = render_html_to_pdf_bytes(
+        raw_html=rendered_html,
+        title=f"{doc_title} - {booking.deal_name or booking.contact_name or filename}",
+        page_size=effective_page_size,
+    )
+    return pdf_bytes, filename
 
 
 # ---------------------------------------------------------------------------

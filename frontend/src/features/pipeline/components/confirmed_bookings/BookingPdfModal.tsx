@@ -33,47 +33,7 @@ export function BookingPdfModal({
   const [selectedTermsId, setSelectedTermsId] = useState<string>('');
 
   const bookingPipeline = useMemo(() => {
-    const handleDownloadPdf = async () => {
-    if (!renderedHtml || downloading || !booking) return;
-    setDownloading(true);
-    try {
-      const docType = (selectedTemplate?.document_title || 'Invoice').trim();
-      const contactLabel = (
-        booking.contact_name ||
-        booking.manual_contact ||
-        booking.contact_phone ||
-        booking.name ||
-        'Booking'
-      ).trim();
-
-      const now = new Date();
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const day = String(now.getDate()).padStart(2, '0');
-      const mon = months[now.getMonth()];
-      const year = now.getFullYear();
-      const rawHours = now.getHours();
-      const ampm = rawHours >= 12 ? 'PM' : 'AM';
-      const hours = String(rawHours % 12 || 12).padStart(2, '0');
-      const mins = String(now.getMinutes()).padStart(2, '0');
-      const readableDateTime = `${day}-${mon}-${year}_${hours}-${mins}_${ampm}`;
-
-      const docTitle = `${docType} - ${contactLabel}`;
-      const filename = `${docType}_${contactLabel}_${readableDateTime}`;
-
-      await downloadPdfDocument(
-        renderedHtml,
-        docTitle,
-        selectedTemplate?.page_size || 'A4',
-        filename
-      );
-    } catch {
-      toast.error('Failed to download PDF');
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  if (!booking) return null;
+    if (!booking) return null;
     return (
       pipelines.find(
         (p) => p.id === booking.pipeline || p.name === booking.confirmed_pipeline_name
@@ -167,7 +127,7 @@ export function BookingPdfModal({
   }, [booking, selectedTemplate, selectedTerms, company, bookingPipeline]);
 
   const handleDownloadPdf = async () => {
-    if (!renderedHtml || downloading || !booking) return;
+    if (downloading || !booking) return;
     setDownloading(true);
     try {
       const docType = (selectedTemplate?.document_title || 'Invoice').trim();
@@ -190,15 +150,13 @@ export function BookingPdfModal({
       const mins = String(now.getMinutes()).padStart(2, '0');
       const readableDateTime = `${day}-${mon}-${year}_${hours}-${mins}_${ampm}`;
 
-      const docTitle = `${docType} - ${contactLabel}`;
-      const filename = `${docType}_${contactLabel}_${readableDateTime}`;
-
-      await downloadPdfDocument(
-        renderedHtml,
-        docTitle,
-        selectedTemplate?.page_size || 'A4',
-        filename
-      );
+      await downloadPdfDocument({
+        bookingId: booking.id,
+        templateId: selectedTemplate?.id || null,
+        termsId: selectedTerms?.id || null,
+        pageSize: selectedTemplate?.page_size || 'A4',
+        fallbackFilename: `${docType}_${contactLabel}_${readableDateTime}`,
+      });
     } catch {
       toast.error('Failed to download PDF');
     } finally {

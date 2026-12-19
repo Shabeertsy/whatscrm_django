@@ -184,6 +184,11 @@ export const coreApi = {
     apiClient.patch<PDFTemplate>(`/core/pdf-templates/${id}/`, payload),
   deletePDFTemplate: (id: string) =>
     apiClient.delete(`/core/pdf-templates/${id}/`),
-  downloadPDF: (payload: { html: string; title?: string; page_size?: PDFPageSize; filename?: string }) =>
-    apiClient.post<Blob>('/core/pdf/download/', payload, { responseType: 'blob' }),
+  downloadPDF: (payload: {
+    booking_id: string;
+    template_id?: string | null;
+    terms_id?: string | null;
+    page_size?: PDFPageSize;
+    tz_offset?: number;
+  }) => apiClient.post<Blob>('/core/pdf/download/', payload, { responseType: 'blob' }),
 };
